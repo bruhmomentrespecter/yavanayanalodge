@@ -2,11 +2,14 @@
 
 ## Attribution required
 
-These three need their credit lines kept with the project.
+These four need their credit lines kept with the project.
 
 - **"Sleeping Hermaphroditos"** (https://sketchfab.com/3d-models/f2ff3a351ee94c709d0569a664fbbc59)
   by LZ Creation, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). A scan of the marble in the
   Louvre. Modified: museum block removed, fewer triangles, textures merged and recoloured.
+- **"Aphrodite crouching at her bath (better)"** (https://sketchfab.com/3d-models/854db6363e0b4957a93f8db4790510ec)
+  by HoangHiepVu, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). A scan of the marble in the
+  British Museum. Modified: plinth removed, fewer triangles, textures merged and recoloured.
 - **"Buddha"** (https://sketchfab.com/3d-models/d8e644bba0794c53bc16f4728e7d78f4) by Francesco Coldesina,
   licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Modified: fewer triangles, textures resized.
 - **Pine Trees**, pair of six-panel screens by Hasegawa Tohaku (1539-1610), National Treasure, Tokyo National Museum.
@@ -24,6 +27,8 @@ Rain sounds, all [CC0](https://creativecommons.org/publicdomain/zero/1.0/) on Op
 [Rain (loopable)](https://opengameart.org/content/rain-loopable),
 [Rain Gutter Loop](https://opengameart.org/content/rain-gutter-loop) and
 [Rain on Window Loop](https://opengameart.org/content/rain-on-window-loop).
+
+The garden's tall statue is the Smithsonian's scan of Hiram Powers' *Model of the Greek Slave* (1843), CC0; slimmed and brightened.
 
 The wooden mannequin (`assets/models/figure.glb`) was made for this project; replace that file to swap it.
 
