@@ -24,6 +24,9 @@ found with the CodePawl free 3D assets search. They are credited here with thank
 | [Armchair 01](https://polyhaven.com/a/ArmChair_01) | library armchairs |
 | [Ottoman 01](https://polyhaven.com/a/Ottoman_01) | seats round the stage |
 | [Side Table 01](https://polyhaven.com/a/side_table_01) | bedside tables |
+| [Island Tree 01](https://polyhaven.com/a/island_tree_01) | garden oaks; leaves also used for holly, hawthorn, bamboo and the far woods |
+| [Island Tree 02](https://polyhaven.com/a/island_tree_02) | wide garden oaks |
+| [Fir Sapling Medium](https://polyhaven.com/a/fir_sapling_medium) | yew foliage |
 | [Kloofendal Overcast Puresky](https://polyhaven.com/a/kloofendal_overcast_puresky) | sky and reflections |
 
 ## Surfaces
