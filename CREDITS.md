@@ -1,21 +1,50 @@
 # Credits
 
-All models and the sky come from [Poly Haven](https://polyhaven.com) under
+All models, surfaces and the sky come from [Poly Haven](https://polyhaven.com) under
 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) (public domain, no attribution required),
-found with the CodePawl free 3D assets search. They are credited here with thanks.
-**No CC BY assets are used.**
+found with the CodePawl free 3D assets search. They are credited here with thanks; each link names its artists.
+**No CC BY assets are used.** The files in `assets/` are slimmed copies: fewer triangles, WebP textures, some recoloured.
 
-| Asset | Used for | Author |
-| --- | --- | --- |
-| [Rock Moss Set 02](https://polyhaven.com/a/rock_moss_set_02) | pond, garden and waterfall rocks, cairns | Kless Gyzen |
-| [Fern 02](https://polyhaven.com/a/fern_02) | garden and potted ferns | Rob Tuytel, Rico Cilliers |
-| [Planter Pot Clay](https://polyhaven.com/a/planter_pot_clay) | planters | Amal Kumar |
-| [Chinese Tea Table](https://polyhaven.com/a/chinese_tea_table) | low tables | Kirill Sannikov |
-| [Tea Set 01](https://polyhaven.com/a/tea_set_01) | tea in the garden living room | James Ray Cock, Rico Cilliers, Jurita Burger |
-| [Ceramic Vase 02](https://polyhaven.com/a/ceramic_vase_02) | vases | James Ray Cock |
-| [Arm Chair 01](https://polyhaven.com/a/ArmChair_01) | library fireside chairs | Kirill Sannikov |
-| [Ottoman 01](https://polyhaven.com/a/Ottoman_01) | seats round the stage | Caspian Fortune |
-| [Side Table 01](https://polyhaven.com/a/side_table_01) | bedside tables | James Ray Cock |
-| [Kloofendal Overcast (Pure Sky)](https://polyhaven.com/a/kloofendal_overcast_puresky) | sky and reflections | Greg Zaal |
+## Models and sky
 
-Code libraries: [three.js](https://threejs.org) and [meshoptimizer](https://github.com/zeux/meshoptimizer), both MIT.
+| Asset | Used for |
+| --- | --- |
+| [Rock Moss Set 02](https://polyhaven.com/a/rock_moss_set_02) | garden, pond and waterfall rocks, cairns |
+| [Fern 02](https://polyhaven.com/a/fern_02) | garden and potted ferns |
+| [Shrub Sorrel 01](https://polyhaven.com/a/shrub_sorrel_01) | wood sorrel in the grass |
+| [Throw Pillows 01](https://polyhaven.com/a/throw_pillows_01) | pillows and cushions (shape only) |
+| [Chinese Commode](https://polyhaven.com/a/chinese_commode) | bedroom chest, entrance cabinet |
+| [Chinese Tea Table](https://polyhaven.com/a/chinese_tea_table) | low tables |
+| [Chinese Console Table](https://polyhaven.com/a/chinese_console_table) | gallery benches |
+| [Planter Pot Clay](https://polyhaven.com/a/planter_pot_clay) | planters |
+| [Tea Set 01](https://polyhaven.com/a/tea_set_01) | tea set |
+| [Ceramic Vase 02](https://polyhaven.com/a/ceramic_vase_02) | vases |
+| [Brass Pot 01](https://polyhaven.com/a/brass_pot_01) | brass pot in the lounge |
+| [Wooden Bucket 02](https://polyhaven.com/a/wooden_bucket_02) | bath pails |
+| [Armchair 01](https://polyhaven.com/a/ArmChair_01) | library armchairs |
+| [Ottoman 01](https://polyhaven.com/a/Ottoman_01) | seats round the stage |
+| [Side Table 01](https://polyhaven.com/a/side_table_01) | bedside tables |
+| [Kloofendal Overcast Puresky](https://polyhaven.com/a/kloofendal_overcast_puresky) | sky and reflections |
+
+## Surfaces
+
+| Asset | Used for |
+| --- | --- |
+| [Japanese Stone Wall](https://polyhaven.com/a/japanese_stone_wall) | bathhouse walls, fireplace |
+| [Castle Wall Slates](https://polyhaven.com/a/castle_wall_slates) | limestone walls |
+| [Rock Tile Floor 02](https://polyhaven.com/a/rock_tile_floor_02) | bath and stage floors |
+| [Large Grey Tiles](https://polyhaven.com/a/large_grey_tiles) | gallery and garden flagstones |
+| [Dark Wooden Planks](https://polyhaven.com/a/dark_wooden_planks) | plank floors |
+| [Dark Wood](https://polyhaven.com/a/dark_wood) | posts and beams |
+| [Wood Planks Grey](https://polyhaven.com/a/wood_planks_grey) | ceilings |
+| [Patterned Clay Plaster](https://polyhaven.com/a/patterned_clay_plaster) | plaster |
+| [Roof Slates 03](https://polyhaven.com/a/roof_slates_03) | roof |
+| [Tatami Mat](https://polyhaven.com/a/tatami_mat) | tatami |
+| [Leafy Grass](https://polyhaven.com/a/leafy_grass) | garden ground |
+| [Mossy Rock](https://polyhaven.com/a/mossy_rock) | cliff |
+| [Grey Plaster 02](https://polyhaven.com/a/grey_plaster_02) | carved stone |
+| [Rough Linen](https://polyhaven.com/a/rough_linen) | fabrics |
+| [Japanese Hackberry Bark](https://polyhaven.com/a/japanese_hackberry_bark) | bark |
+| [Fabric Leather 02](https://polyhaven.com/a/fabric_leather_02) | book bindings |
+
+Code library: [three.js](https://threejs.org), MIT.
