@@ -44,7 +44,9 @@ h1{font:500 clamp(22px,3.4vw,34px)/1.1 "Shippori Mincho",serif;margin:0}
 #rain [aria-pressed=true]{background:var(--ink);color:var(--wood)}
 #swap{margin-top:10px}
 #mute,#swap{width:100%;border:1px solid var(--line);border-radius:4px;margin-bottom:10px}
-#mute[hidden],#swap[hidden]{display:none}
+#folk{width:100%;min-height:44px;border:1px solid var(--line);border-radius:4px;margin-bottom:10px}
+#folk[aria-pressed=true]{background:var(--ink);color:var(--wood)}
+#folk[hidden],#mute[hidden],#swap[hidden]{display:none}
 #stick{position:fixed;left:calc(26px + var(--l));bottom:calc(30px + var(--b));width:124px;height:124px;border-radius:50%;background:#1d151255;border:1.5px solid #f4ead866;touch-action:none;pointer-events:none;display:none}
 #stick i{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px;border-radius:50%;background:#f4ead8a6}
 .touch #stick{display:block}
@@ -55,9 +57,20 @@ h1{font:500 clamp(22px,3.4vw,34px)/1.1 "Shippori Mincho",serif;margin:0}
 #sit{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(82px + var(--b));min-height:50px;padding:0 24px;font-weight:500;background:var(--ink);color:var(--wood)}
 #sit[hidden]{display:none}
 .touch #sit{left:auto;transform:none;right:calc(22px + var(--r));bottom:calc(66px + var(--b));min-height:56px}
+#talk{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(142px + var(--b));min-height:50px;padding:0 24px;font-weight:500;background:var(--ink);color:var(--wood)}
+.touch #talk{left:auto;transform:none;right:calc(22px + var(--r));bottom:calc(132px + var(--b));min-height:56px}
+#talk[hidden],#say[hidden],.saying #talk,.saying #sit,.saying #lock,.saying #hint{display:none}
+#say{position:fixed;z-index:2;left:50%;transform:translateX(-50%);bottom:calc(24px + var(--b));width:min(480px,calc(100vw - 28px));max-height:calc(100dvh - 90px);overflow-y:auto;touch-action:pan-y;padding:16px 18px 18px;background:#1d1512f0}
+.touch #say{bottom:calc(172px + var(--b))}
+#say h2{font:500 22px/1.2 "Shippori Mincho",serif;margin:0 52px 8px 0}
+#say p{margin:0 0 14px;min-height:4.2em}
+#say div{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#say div button{min-height:48px;padding:6px 10px;border:1px solid var(--line);border-radius:4px;font-weight:500}
+#say [aria-pressed=true]{background:var(--ink);color:var(--wood)}
+#leave{position:absolute;top:6px;right:6px;width:46px;height:46px;font-size:26px;line-height:1}
 #fade{position:fixed;inset:0;background:#0c0908;pointer-events:none;opacity:1;transition:opacity .28s;display:grid;place-items:center;text-align:center;padding:24px;z-index:1}
 #fade p{font:500 24px/1.3 "Shippori Mincho",serif;margin:0;max-width:22em}
-@media(max-height:430px){.touch #hint{bottom:calc(16px + var(--b))}#stick{width:104px;height:104px;bottom:calc(18px + var(--b))}}
+@media(max-height:430px){.touch #say{bottom:calc(12px + var(--b))}#say p{min-height:0}.touch #hint{bottom:calc(16px + var(--b))}#stick{width:104px;height:104px;bottom:calc(18px + var(--b))}}
 @media(prefers-reduced-motion:reduce){#fade,#hint{transition:none}}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
@@ -71,11 +84,14 @@ h1{font:500 clamp(22px,3.4vw,34px)/1.1 "Shippori Mincho",serif;margin:0}
   <div id="time" role="group" aria-label="Time of day"><button id="t-day">Day</button><button id="t-dusk">Dusk</button><button id="t-night">Night</button></div>
   <div id="rain" role="group" aria-label="Rain"><span>Rain</span><button id="w-off">Off</button><button id="w-misty">Misty</button><button id="w-light">Light</button><button id="w-heavy">Heavy</button></div>
   <button id="mute" aria-pressed="false" hidden>Rain sound: on</button>
+  <button id="folk" aria-pressed="false">Characters: off</button>
   <div id="rooms"></div>
   <button id="swap" hidden>Swap the garden mannequin (.glb)</button><input id="file" type="file" hidden>
 </div>
 <div id="stick" aria-hidden="true"><i></i></div>
 <button id="sit" class="solid" hidden>Sit down</button>
+<button id="talk" class="solid" hidden>Talk</button>
+<section id="say" class="solid" role="dialog" aria-labelledby="who" hidden><h2 id="who"></h2><button id="leave" aria-label="Leave">×</button><p id="line" aria-live="polite"></p><div id="picks"></div></section>
 <button id="lock" class="solid">Lock mouse to look</button>
 <div id="hint" class="solid" style="opacity:0"></div>
 <div id="fade"><p id="msg">Lighting the lanterns</p></div>
@@ -455,10 +471,10 @@ ceiling(-7.4,2.6,-14.3,-5,6.8,1.45);for(const z of [-12,-9.6,-7.3])box('cedar',-
 coffer(-18,-5.6,0,6,3.3);inFinal(()=>coffer(7.4,10.1,DZ,10+DZ,3.3));inFinal(()=>coffer(4.9,10.1,-2.8,-.15,3.3));
 /* roofs */
 roof([-19.3,-9.75,-13.1,.4],[-14.6,-14.4,-8.6,-4],3.5,6.1);
-roof([-19.4,-5,-.25,14.7],[-13.6,-10.6,6.6,7.6],3.55,7.2);
-roof([-6.4,.75,-.1,10.6],[-2.9,-2.7,3,7],3.5,5.3,.1);
+roof([-19.4,-5,0,14.7],[-13.6,-10.6,6.6,7.6],3.55,7.2);
+roof([-6.4,.75,0,10.6],[-2.9,-2.7,3,7],3.5,5.3,.1);
 roof([-6.6,8.5,8.9,14.7],[-2.6,4.8,11.7,11.9],3.45,5.1);
-roof([-.3,7.7,-.2,10],[3.5,3.9,3.4,6.2],3.55,5.9,.1);
+roof([-.3,7.7,0,10],[3.5,3.9,3.4,6.2],3.55,5.9,.1);
 roof([4.95,19.3,-10.9,-.1],[9.6,14.6,-5.6,-5.4],3.5,6.4);
 roof([6.9,19.3,-1.6,7.3],[11.6,14.8,2.7,2.9],3.45,5.7);
 roof([6.9,14.7,6.3,11.4],[9.4,12.2,8.8,8.95],3.4,4.9);
@@ -560,7 +576,7 @@ for(const [x,z,s,k] of [[-9.2,-12.5,.5,'pine'],[-9.2,-7.2,.5],[4.4,-12.5,.5],[4.
   for(let i=0;i<34*m;i++)vine(rr(HX0,HX1),4.5,HZ0-.26,rr(.3,1.2));
   for(const s of [-1,1])for(let i=0;i<4;i++)pad(-2.4+s*rr(.9,1.6),4.2,-5.4+rr(-.2,.2),.4,.3,.35,0x5f8040)}
 for(const [x,z] of [[-9.05,-8.9],[4.25,-8.9]]){slab('carve',x-.24,x+.24,z-1,z+1,.46,.1);for(const s of [-.7,.7])box('carve',x,.18,z+s,.36,.36,.24);block(x-.26,x+.26,z-1,z+1)}
-for(let i=0;i<3;i++){prop('bucket',[[-6.75,.05,-13.3+i*.36,i,.31,.21,.31]],()=>cyl('cedar',-6.75,.05,-13.3+i*.36,.13,.15,.2,{n:12}));soft(4.25,.46+i*.08,-8.35,.4,.08,.3,0xe8dcc6)}
+for(let i=0;i<3;i++){prop('bucket',[[-9.2,.05,-13.6+i*.36,i,.31,.21,.31]],()=>cyl('cedar',-9.2,.05,-13.6+i*.36,.13,.15,.2,{n:12}));soft(4.25,.46+i*.08,-8.35,.4,.08,.3,0xe8dcc6)}
 
 { // cloister side: a blind arch behind the fall, and the Sleeping Hermaphroditus free-standing in the middle of the walk
   const ax=-2.4,wf=HZ1+.4,az=-2.4;for(const s of [-1,1]){box('carve',ax+s*.98,.09,wf+.07,.34,.18,.2,{col:0xc9c5b8});box('carve',ax+s*.98,.93,wf+.05,.22,1.56,.13,{col:0xc9c5b8});box('carve',ax+s*.98,1.76,wf+.07,.34,.12,.2,{col:0xc9c5b8});sconce(ax+s*.98,2.02,wf+.14,.95)}
@@ -1068,13 +1084,13 @@ function free(x,z){if(inDen(z))return denFree(x,z);const o=unz(x,z);if(x<-29.1||
   if(Math.hypot((x+2.6)/7.9,(z+27)/4.75)<1&&!(x>BR[0]&&x<BR[1]))return false;
   for(const s of near[cellOf(x,z)]||[]){if(s.y0!==undefined&&atY<s.y0)continue;const dx=x-clamp(x,s.x0,s.x1),dz=z-clamp(z,s.z0,s.z1);if(dx*dx+dz*dz<RAD*RAD)return false}return true}
 const canGo=(x,z)=>free(x,z)&&Math.abs(floorY(x,z)-floorY(me.x,me.z))<1.05;
-const seatNear=()=>{let b=null,d=1.75;for(const q of SEATS){const e=Math.hypot(q.x-me.x,q.z-me.z);if(e<d&&Math.abs(q.y-me.y)<1&&(inDen(me.z)?q.den&&denCell(q.x,q.z)===denCell(me.x,me.z):!q.den&&los(me.x,me.z,q.x,q.z))){d=e;b=q}}return b};
+const seatNear=()=>{let b=null,d=1.75;for(const q of SEATS){if(q.busy)continue;const e=Math.hypot(q.x-me.x,q.z-me.z);if(e<d&&Math.abs(q.y-me.y)<1&&(inDen(me.z)?q.den&&denCell(q.x,q.z)===denCell(me.x,me.z):!q.den&&los(me.x,me.z,q.x,q.z))){d=e;b=q}}return b};
 function sit(q){if(!q)return;sitting={q,x:me.x,z:me.z};turnT=1;me.vx=me.vz=0}
 function stand(){if(!sitting)return;me.x=sitting.x;me.z=sitting.z;sitting=null}
 const toggleSeat=()=>sitting?stand():sit(seatNear());
 function step(dx,dz){if(canGo(me.x+dx,me.z+dz)){me.x+=dx;me.z+=dz;return}let ok=false;if(dx&&canGo(me.x+dx,me.z)){me.x+=dx;ok=true}if(dz&&canGo(me.x,me.z+dz)){me.z+=dz;ok=true}
   if(!ok){const L=Math.hypot(dx,dz);for(const a of [.7,-.7,1.2,-1.2]){const c=Math.cos(a)*.6,s=Math.sin(a)*.6,X=dx*c-dz*s,Z=dx*s+dz*c;if(L&&canGo(me.x+X,me.z+Z)){me.x+=X;me.z+=Z;return}}}}
-function place(r){sitting=null;eye=EYE;atY=r.y??0;me.x=r.at[0];me.z=r.at[1];
+function place(r){hush();sitting=null;eye=EYE;atY=r.y??0;me.x=r.at[0];me.z=r.at[1];
   for(let i=0;i<200&&!free(me.x,me.z);i++){const a=i*2.4,d=.05*i;me.x=r.at[0]+Math.cos(a)*d;me.z=r.at[1]+Math.sin(a)*d}
   me.y=atY=floorY(me.x,me.z);const dx=r.to[0]-me.x,dz=r.to[2]-me.z;me.yaw=Math.atan2(-dx,-dz);me.pitch=Math.atan2(r.to[1]-(me.y+EYE),Math.hypot(dx,dz));me.vx=me.vz=0;for(const s of spots){s.userData.l=null;s.userData.k=0}}
 function go(r){$('fade').style.opacity=1;$('msg').textContent='';setTimeout(()=>{place(r);$('fade').style.opacity=0},CALM?0:260);try{history.replaceState(null,'','#'+r.id)}catch{}if(innerWidth<760||innerHeight<500)panel(false);dismiss()}
@@ -1099,10 +1115,10 @@ cv.addEventListener('pointerdown',e=>{e.preventDefault();cv.focus({preventScroll
   if(e.pointerType==='touch'){document.body.classList.add('touch');
     if(e.clientX<innerWidth/2&&joy.id===null){joy.id=e.pointerId;stick.style.left=stick.style.bottom='';const r=stick.getBoundingClientRect(),R=r.width/2;joy.cx=r.left+R;joy.cy=r.top+R;
       if(Math.hypot(e.clientX-joy.cx,e.clientY-joy.cy)>R){joy.cx=Math.max(R,e.clientX);joy.cy=e.clientY;stick.style.left=joy.cx-R+'px';stick.style.bottom=innerHeight-joy.cy-R+'px'}joyMove(e);dismiss();return}}
-  ptr.set(e.pointerId,[e.clientX,e.clientY])});
+  if(document.pointerLockElement===cv){greet(folkAt(0,0));return}ptr.set(e.pointerId,[e.clientX,e.clientY,e.clientX,e.clientY,performance.now()])});
 function joyMove(e){const R=stick.offsetWidth/2-8;let x=(e.clientX-joy.cx)/R,y=(e.clientY-joy.cy)/R;const l=Math.hypot(x,y);if(l>1){x/=l;y/=l}knob.style.transform=`translate(${x*R*.72}px,${y*R*.72}px)`;const d=Math.min(1,l),k=d<.12?0:(d-.12)/.88/(d||1);joy.x=x*(l>1?1:k);joy.y=y*(l>1?1:k)}
 cv.addEventListener('pointermove',e=>{if(e.pointerId===joy.id)return joyMove(e);const p=ptr.get(e.pointerId);if(document.pointerLockElement===cv){look(e.movementX,e.movementY,.0021);return}if(!p)return;look(e.clientX-p[0],e.clientY-p[1],e.pointerType==='touch'?.0052:.0036);p[0]=e.clientX;p[1]=e.clientY;dismiss()});
-const up=e=>{if(e.pointerId===joy.id){joy.id=null;joy.x=joy.y=0;knob.style.transform='';stick.style.left=stick.style.bottom=''}ptr.delete(e.pointerId)};
+const up=e=>{const q=ptr.get(e.pointerId);if(q&&e.type==='pointerup'&&performance.now()-q[4]<350&&Math.hypot(e.clientX-q[2],e.clientY-q[3])<9)greet(folkAt(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2));if(e.pointerId===joy.id){joy.id=null;joy.x=joy.y=0;knob.style.transform='';stick.style.left=stick.style.bottom=''}ptr.delete(e.pointerId)};
 for(const t of ['pointerup','pointercancel','lostpointercapture'])cv.addEventListener(t,up);
 for(const t of ['touchstart','touchmove','gesturestart','contextmenu'])cv.addEventListener(t,e=>e.preventDefault(),{passive:false});
 $('sit').onclick=()=>{toggleSeat();cv.focus({preventScroll:true})};
@@ -1110,7 +1126,7 @@ $('lock').onclick=()=>{try{const p=cv.requestPointerLock();if(p&&p.catch)p.catch
 document.addEventListener('pointerlockchange',()=>{const on=document.pointerLockElement===cv;$('lock').textContent=on?'Press Esc to release':'Lock mouse to look';if(on)cv.focus()});
 document.addEventListener('pointerlockerror',()=>{$('lock').style.display='none'});
 const keys=new Set();
-addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey)return;if(/^Digit\d$/.test(e.code)){const n=+e.code[5]||10;go(ROOMS.find(r=>r.n===n));return}if(e.code==='Escape')panel(false);
+addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey)return;if(speaking&&/^Digit[12]$/.test(e.code)){choose(+e.code[5]-1);return}if(/^Digit\d$/.test(e.code)){const n=+e.code[5]||10;go(ROOMS.find(r=>r.n===n));return}if(e.code==='Escape'){panel(false);hush()}if(e.code==='KeyT'&&!e.repeat){speaking?hush():greet(folkNear());dismiss();return}
   if((e.code==='KeyF'||e.code==='Space')&&!e.repeat&&!(e.code==='Space'&&e.target.closest?.('button'))){toggleSeat();dismiss();e.preventDefault();return}
   if(/^(Key[WASDQE]|Arrow)/.test(e.code)){if(e.target.closest?.('#panel')&&/Arrow/.test(e.code))return;keys.add(e.code);dismiss();if(/Arrow/.test(e.code))e.preventDefault()}if(e.key==='Shift')keys.add('Shift')});
 addEventListener('keyup',e=>{keys.delete(e.code);if(e.key==='Shift')keys.delete('Shift')});addEventListener('blur',()=>keys.clear());
@@ -1127,6 +1143,54 @@ let busy=false,last=0,slow=0,acc=0,cnt=0,roomNow=null,pick=0,seatOn=false,seated
 function frame(now){requestAnimationFrame(frame);if(document.hidden)return;const raw=(now-last)/1000;last=now;tick(Math.min(raw||.016,.05));
   if(window.estateNoAdapt||busy||raw>.5)return;   // the pause while models arrive says nothing about the device
   acc+=raw;if(++cnt===50){const f=cnt/acc;acc=cnt=0;if(f<(MOBILE?27:36)){if(++slow>=2){slow=0;if(composer&&ratio<=1.25){composer=null}else if(ratio>.8){ratio=Math.max(.8,ratio*.82);resize()}}}else slow=0}}
+/* ───────────── Characters ─────────────
+   Flat pictures that turn to face you and show the side you are looking at. Who they are, what they say, where they stand and
+   which pictures they use all live in assets/characters/characters.json; the README beside it explains the format. */
+const folk=[],folkG=new THREE.Group();let folkOn=false,folkReady=null,speaking=null;{const g=new THREE.Group();g.add(folkG);scene.add(g);folkG.visible=false}
+const FC=.25,FW=192,FH=136,FX=-19,FZ=-15.5;let fmask=null,fcells=null;   // where feet can go indoors, on a 25 cm grid
+const fcell=(x,z)=>{const i=Math.floor((x-FX)/FC),j=Math.floor((z-FZ)/FC);return i<0||j<0||i>=FW||j>=FH?-1:j*FW+i},fpos=k=>[FX+(k%FW+.5)*FC,FZ+(Math.floor(k/FW)+.5)*FC];
+function folkMap(){fmask=new Float32Array(FW*FH).fill(NaN);const keep=atY;for(const r of [...ROOMS,{n:4,r:[[4.6,7.6,-2.9,0]]}])if(r.n&&!r.raw)for(const q of r.r)for(let k=0;k<FW*FH;k++){const [x,z]=fpos(k);if(x<q[0]-.3||x>q[1]+.3||z<q[2]-.3||z>q[3]+.3)continue;
+    atY=0;const y=floorY(x,z);atY=y;if(y>-1.5&&!(r.n===1&&y<-.05)&&!(x>.2&&x<7.3&&z>0&&z<SE)&&free(x,z))fmask[k]=y}atY=keep;
+  fcells=ROOMS.filter(r=>r.n&&!r.raw&&r.r.length).map(r=>{const a=[];for(let k=0;k<FW*FH;k++){const [x,z]=fpos(k);if(!isNaN(fmask[k])&&r.r.some(q=>x>q[0]&&x<q[1]&&z>q[2]&&z<q[3]))a.push(k)}return a}).filter(a=>a.length)}
+const fopen=(a,b)=>Math.abs(fmask[a]-fmask[b])<.3;   // false for walls: they are NaN
+function straight(x0,z0,x1,z1){const n=Math.ceil(Math.hypot(x1-x0,z1-z0)/.1);let c=fcell(x0,z0);for(let i=1;i<=n;i++){const d=fcell(lerp(x0,x1,i/n),lerp(z0,z1,i/n));if(d<0||!fopen(c,d))return false;c=d}return true}
+function route(x,z,goal){let a=fcell(x,z);if(a<0||isNaN(fmask[a])){let d=9;for(let k=0;k<FW*FH;k++)if(!isNaN(fmask[k])){const [X,Z]=fpos(k),e=Math.hypot(X-x,Z-z);if(e<d){d=e;a=k}}}
+  const from=new Int32Array(FW*FH).fill(-1),Q=[a];from[a]=a;for(let h=0;h<Q.length&&from[goal]<0;h++){const c=Q[h],i=c%FW;for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){if(i+dx<0||i+dx>=FW)continue;const d=c+dx+dz*FW;if(d<0||d>=FW*FH||from[d]>=0||!fopen(c,d))continue;from[d]=c;Q.push(d)}}
+  if(from[goal]<0)return [];const P=[];for(let c=goal;c!==a;c=from[c])P.push(fpos(c));P.push(fpos(a));P.reverse();
+  const out=[];let i=0;while(i<P.length-1){let j=Math.min(P.length-1,i+60);while(j>i+1&&!straight(...P[i],...P[j]))j--;out.push(P[j]);i=j}return out}   // then pull the string tight
+async function folkLoad(){const base='assets/characters/',q=await fetch(base+'characters.json',{cache:'no-cache'});if(!q.ok)throw new Error('characters.json is missing');let d;try{d=await q.json()}catch(e){throw new Error('characters.json has a typing mistake')}
+  const kinds={},tl=new THREE.TextureLoader(),blob=(()=>{const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d'),k=g.createRadialGradient(32,32,2,32,32,32);k.addColorStop(0,'rgba(0,0,0,.5)');k.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=k;g.fillRect(0,0,64,64);return new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c),transparent:true,depthWrite:false,fog:false})})();
+  await Promise.all([...new Set(d.characters.map(c=>c.sprite))].map(async n=>{const k=d.sprites[n];if(!k)throw new Error('No sprite called '+n);let t;try{t=await tl.loadAsync(base+k.image)}catch{throw new Error(k.image+' did not load')}
+    t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;if(k.pixel){t.magFilter=THREE.NearestFilter;t.minFilter=THREE.NearestMipmapLinearFilter}kinds[n]={...k,t,D:k.directions||1,R:k.rows||1,h:k.metres||2}}));
+  const flatG=new THREE.PlaneGeometry(1,1);flatG.rotateX(-PI/2);
+  for(const c of d.characters){const k=kinds[c.sprite],t=k.t.clone();t.repeat.set(1/k.D,1/k.R);const w=k.h*(t.image.width/k.D)/(t.image.height/k.R),g=new THREE.PlaneGeometry(w,k.h);if(!k.flat)g.translate(0,k.h/2,0);const N=g.attributes.normal;for(let i=0;i<4;i++)N.setXYZ(i,0,.6,.8);
+    const m=lit(new THREE.MeshStandardMaterial({map:t,emissiveMap:t,emissive:0xffffff,emissiveIntensity:.07,alphaTest:.5,roughness:1,color:0xffffff})),o0=m.onBeforeCompile;
+    m.onBeforeCompile=q=>{o0(q);if(k.flat)q.vertexShader=q.vertexShader.replace('#include <fog_vertex>','#include <fog_vertex>\n{vec4 nz=projectionMatrix*vec4(mvPosition.xyz*(1.-min(1.1,.5*-mvPosition.z)/max(.01,-mvPosition.z)),1.);gl_Position.z=nz.z/nz.w*gl_Position.w;}')};   // lying figures are drawn as if a little nearer, so the mat never cuts them
+    const key='folk'+!!k.flat;m.customProgramCacheKey=()=>key;const mesh=new THREE.Mesh(g,m),shade=new THREE.Mesh(flatG,blob),[x,z]=c.at,keep=atY;atY=0;const y=floorY(x,z);atY=keep;shade.renderOrder=1;
+    if(k.flat)shade.scale.set(.9,1,1.9);else shade.scale.set(.75,1,.75);folkG.add(mesh,shade);const f={c,k,t,mesh,shade,x,z,y,lift:c.height_above_floor||0,dir:(c.facing||0)*PI/180,path:[],wait:1+Math.random()*4,gone:0,row:0};mesh.userData.folk=f;folk.push(f)}
+  folkMap()}
+function folkTick(dt){if(!folkOn||!folkG.parent.visible||inDen(me.z))return;const cx=camera.position.x,cy=camera.position.y,cz=camera.position.z;
+  for(const f of folk){const dx=me.x-f.x,dz=me.z-f.z,d=Math.hypot(dx,dz),met=speaking===f||(!f.k.flat&&d<1.25&&Math.abs(me.y-f.y)<1);let turn=null,go=false;
+    if(f.c.wander){if(met)turn=Math.atan2(dx,dz);else if(f.path.length){const [X,Z]=f.path[0],e=Math.hypot(X-f.x,Z-f.z),s=.75*dt;turn=Math.atan2(X-f.x,Z-f.z);go=true;if(e<=s){f.x=X;f.z=Z;f.path.shift();if(!f.path.length)f.wait=3+Math.random()*9}else{f.x+=(X-f.x)/e*s;f.z+=(Z-f.z)/e*s}f.gone+=s}
+      else if((f.wait-=dt)<0){const r=fcells[Math.floor(Math.random()*fcells.length)];f.path=route(f.x,f.z,r[Math.floor(Math.random()*r.length)]);f.wait=2}
+      const c=fcell(f.x,f.z),y=c>=0?fmask[c]:NaN;if(!isNaN(y))f.y+=(y-f.y)*(1-Math.exp(-dt*9))}else if(speaking===f&&!f.k.flat)turn=Math.atan2(dx,dz);
+    if(turn!==null){const a=turn-f.dir;f.dir+=Math.atan2(Math.sin(a),Math.cos(a))*(1-Math.exp(-dt*6))}
+    const a=Math.atan2(cx-f.x,cz-f.z),D=f.k.D,col=((Math.round((a-f.dir)/(2*PI/D))%D)+D)%D,row=go&&f.k.R>1?1+Math.floor(f.gone/.36)%(f.k.R-1):0;
+    f.t.offset.set(col/D,1-(row+1)/f.k.R);f.mesh.position.set(f.x,f.y+f.lift+(f.k.flat?.12:0),f.z);f.mesh.rotation.set(f.k.flat?-Math.atan2(cy-f.y-f.lift-.12,Math.hypot(cx-f.x,cz-f.z)):0,a,0,'YXZ');f.mesh.visible=Math.hypot(cx-f.x,cz-f.z)>.42;
+    f.shade.position.set(f.x,f.y+f.lift+.012,f.z);f.shade.rotation.y=f.dir}
+  if(speaking&&(Math.hypot(me.x-speaking.x,me.z-speaking.z)>3.4||Math.abs(me.y-speaking.y)>1.6))hush();
+  const n=speaking?null:folkNear(),b=$('talk');if(b.hidden!==!n)b.hidden=!n;if(n){const l='Talk'+(document.body.classList.contains('touch')?'':' (T)');if(b.textContent!==l)b.textContent=l}}
+const folkCan=(f,r)=>folkOn&&Math.hypot(f.x-me.x,f.z-me.z)<r&&Math.abs(f.y-me.y)<1.3&&!inDen(me.z)&&los(me.x,me.z,f.x,f.z);
+function folkNear(){let b=null,s=9;for(const f of folk){if(!folkCan(f,2.3))continue;const dx=f.x-me.x,dz=f.z-me.z,d=Math.hypot(dx,dz),a=Math.abs(Math.atan2(Math.sin(Math.atan2(-dx,-dz)-me.yaw),Math.cos(Math.atan2(-dx,-dz)-me.yaw)));if(d>.7&&a>1.15)continue;const q=d+a;if(q<s){s=q;b=f}}return b}
+function folkAt(x,y){if(!folkOn||speaking||inDen(me.z))return null;const R=new THREE.Raycaster();R.setFromCamera(new THREE.Vector2(x,y),camera);const h=R.intersectObjects(folk.filter(f=>f.mesh.visible).map(f=>f.mesh),false)[0]?.object.userData.folk;return h&&folkCan(h,4)?h:null}
+function greet(f){if(!f||speaking)return;speaking=f;if(document.pointerLockElement)document.exitPointerLock();panel(false);keys.clear();$('who').textContent=f.c.name;$('line').textContent=f.c.greeting||'';$('picks').innerHTML='';
+  (f.c.choices||[]).forEach((c,i)=>{const b=document.createElement('button');b.textContent=c.label;b.setAttribute('aria-pressed',false);b.onclick=()=>choose(i);$('picks').append(b)});document.body.classList.add('saying');$('say').hidden=false;dismiss()}
+function choose(i){const c=speaking?.c.choices?.[i];if(!c)return;$('line').textContent=c.text;[...$('picks').children].forEach((b,j)=>b.setAttribute('aria-pressed',i===j))}
+function hush(){if(!speaking)return;speaking.wait=1.5;speaking=null;$('say').hidden=true;document.body.classList.remove('saying');cv.focus({preventScroll:true})}
+async function setFolk(on){const b=$('folk');if(on&&!folkReady){b.textContent='Characters: arriving';folkReady=folkLoad()}try{if(on)await folkReady}catch(e){console.info(e);b.textContent=e.message;folkReady=null;for(const f of folk)folkG.remove(f.mesh,f.shade);folk.length=0;return}
+  folkOn=on;folkG.visible=on;if(!on){hush();$('talk').hidden=true}for(const q of SEATS)q.busy=on&&!q.den&&folk.some(f=>f.k.flat&&Math.hypot(f.x-q.x,f.z-q.z)<.9);if(sitting?.q.busy)stand();b.textContent='Characters: '+(on?'on':'off');b.setAttribute('aria-pressed',on);try{localStorage.setItem('folk',on?'1':'')}catch{}}
+$('folk').onclick=()=>setFolk(!folkOn);$('talk').onclick=()=>greet(folkNear());$('leave').onclick=hush;try{if(localStorage.getItem('folk'))setFolk(true)}catch{}
+
 let figure=null;                                   // {root, mixer} of the mannequin or its replacement
 function tick(dt){
   atY=me.y;const den=inDen(me.z),deep=den&&me.z<5,hid=den&&me.z<-.6,seen=den||(me.y<-1&&me.z>8&&me.x>-3&&me.x<10);
@@ -1144,7 +1208,7 @@ function tick(dt){
   U.showA.value.setRGB(.16+.2*sa,.3-.08*sa,1).multiplyScalar(2.7);U.showB.value.setRGB(.55+.22*sb,.14,.95-.1*sb).multiplyScalar(2.7);neonB.color.setRGB(.06+.14*sa,.24-.1*sa,1.75);neonV.color.setRGB(.55+.35*sb,.05,1.45);
   const sn=sitting||pick%4||seatNear();if(sn!==true&&typeof sn==='object'||sn===null){const on=!!sn;if(on!==seatOn||!!sitting!==seatedOn){seatOn=on;seatedOn=!!sitting;$('sit').hidden=!on;$('sit').textContent=(sitting?'Stand up':'Sit down')+(document.body.classList.contains('touch')?'':' (F)')}}
   const fl=.82+.18*noise(t*7,1)+.12*Math.sin(t*13);
-  rainAt(dt);if(figure?.mixer&&figure.root.visible&&Math.hypot(me.x-FIG[0],me.z-FIG[1])<40)figure.mixer.update(dt);
+  folkTick(dt);rainAt(dt);if(figure?.mixer&&figure.root.visible&&Math.hypot(me.x-FIG[0],me.z-FIG[1])<40)figure.mixer.update(dt);
   if(pick--<=0){pick=8;mixSound();const vis=(den?denLamps:lamps).map(q=>({q,d:Math.hypot(q.x-me.x,q.z-me.z,den?q.y-me.y-1.5:0)/Math.sqrt(q.i)})).filter(o=>o.d<13).sort((a,b)=>a.d-b.d).filter(o=>den?o.q.cell===-1||o.q.cell===denCell(me.x,me.z):los(me.x,me.z,o.q.x,o.q.z)).slice(0,spots.length).map(o=>o.q);
     for(const p of spots){const u=p.userData;u.want=vis.includes(u.l)}for(const q of vis)if(!spots.some(p=>p.userData.l===q)){const p=spots.find(p=>!p.userData.want&&p.userData.k<.02);if(p){p.userData.l=q;p.userData.want=true;p.position.set(q.x,q.y-.1,q.z);p.color.set(q.c||0xffbd84)}}}
   for(const p of spots){const u=p.userData;u.k+=((u.want?1:0)-u.k)*(1-Math.exp(-dt*5));p.intensity=u.l?u.k*u.l.i*lampBase*3.2*(u.l.fire?fl*1.3:1):0}
@@ -1263,7 +1327,7 @@ async function realThings(){
   await Promise.all(Array.from({length:MOBILE?3:5},worker));return done}
 
 const hot=window.claude?.hot;hot?.snapshot?.(()=>({x:sitting?.x??me.x,z:sitting?.z??me.z,yaw:me.yaw,pitch:me.pitch,time:timeName,weather}));
-window.estate={setY:v=>{atY=v},denLocal,SEATS,sit,stand,seatNear,isSitting:()=>!!sitting,me,place,ROOMS,setTime,setWeather,renderer,free,floorY,step,scene,tick,camera};
+window.estate={setY:v=>{atY=v},denLocal,SEATS,sit,stand,seatNear,isSitting:()=>!!sitting,me,place,ROOMS,setTime,setWeather,setFolk,folk,greet,choose,hush,route:(...a)=>route(...a),folkCells:()=>fcells,renderer,free,floorY,step,scene,tick,camera};
 hot?.ready?hot.ready(start):start(hot?.data);
 </script>
 </body>
