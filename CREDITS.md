@@ -1,9 +1,29 @@
 # Credits
 
-All models, surfaces and the sky come from [Poly Haven](https://polyhaven.com) under
+## Attribution required
+
+These three need their credit lines kept with the project.
+
+- **"Aphrodite crouching at her bath (better)"** (https://sketchfab.com/3d-models/854db6363e0b4957a93f8db4790510ec)
+  by HoangHiepVu, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). A scan of the
+  Roman marble in the British Museum. Modified: display base removed, fewer triangles, textures merged and recoloured.
+- **"Buddha"** (https://sketchfab.com/3d-models/d8e644bba0794c53bc16f4728e7d78f4) by Francesco Coldesina,
+  licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Modified: fewer triangles, textures resized.
+- **Pine Trees**, pair of six-panel screens by Hasegawa Tohaku (1539-1610), National Treasure, Tokyo National Museum.
+  Created by editing images from ColBase: Integrated Collections Database of the National Institutes for Cultural
+  Heritage, Japan (https://colbase.nich.go.jp/collection_items/tnm/A-10471). Modified: cropped, resized, recompressed.
+
+## Everything else
+
+The other models, surfaces and the sky come from [Poly Haven](https://polyhaven.com) under
 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) (public domain, no attribution required),
 found with the CodePawl free 3D assets search. They are credited here with thanks; each link names its artists.
-**No CC BY assets are used.** The files in `assets/` are slimmed copies: fewer triangles, WebP textures, some recoloured.
+The files in `assets/` are slimmed copies: fewer triangles, WebP textures, some recoloured.
+
+Rain sounds, all [CC0](https://creativecommons.org/publicdomain/zero/1.0/) on OpenGameArt, mixed and filtered into two loops:
+[Rain (loopable)](https://opengameart.org/content/rain-loopable),
+[Rain Gutter Loop](https://opengameart.org/content/rain-gutter-loop) and
+[Rain on Window Loop](https://opengameart.org/content/rain-on-window-loop).
 
 ## Models and sky
 
