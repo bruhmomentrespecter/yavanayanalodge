@@ -42,7 +42,7 @@ h1{font:500 clamp(22px,3.4vw,34px)/1.1 "Shippori Mincho",serif;margin:0}
 #rain span{padding:0 10px 0 12px;font-weight:500}
 #rain button,#mute,#swap{min-height:44px}
 #rain [aria-pressed=true]{background:var(--ink);color:var(--wood)}
-#swap{margin-top:10px}
+#swap{margin-top:10px;padding:8px 12px}
 #mute,#swap{width:100%;border:1px solid var(--line);border-radius:4px;margin-bottom:10px}
 #folk{width:100%;min-height:44px;border:1px solid var(--line);border-radius:4px;margin-bottom:10px}
 #folk[aria-pressed=true]{background:var(--ink);color:var(--wood)}
@@ -1139,6 +1139,7 @@ const sizer=new ResizeObserver(resize);sizer.observe(cv);addEventListener('orien
 if(!MOBILE)Promise.all(['EffectComposer','RenderPass','UnrealBloomPass','OutputPass'].map(n=>import(`three/addons/postprocessing/${n}.js`))).then(([a,b,c,d])=>{
   const rt=new THREE.WebGLRenderTarget(4,4,{type:THREE.HalfFloatType,samples:4});composer=new a.EffectComposer(renderer,rt);composer.addPass(new b.RenderPass(scene,camera));bloom=new c.UnrealBloomPass(new THREE.Vector2(W/2,Hh/2),.22,.55,1.05); // its blur chain starts at half resolution
   composer.addPass(bloom);composer.addPass(new d.OutputPass());setTime(timeName);resize()}).catch(()=>{composer=null});
+cv.addEventListener('webglcontextlost',e=>{e.preventDefault();fail('This device ran out of graphics memory. Reload the page, and try a lighter model.')});
 let busy=false,last=0,slow=0,acc=0,cnt=0,roomNow=null,pick=0,seatOn=false,seatedOn=false;
 function frame(now){requestAnimationFrame(frame);if(document.hidden)return;const raw=(now-last)/1000;last=now;tick(Math.min(raw||.016,.05));
   if(window.estateNoAdapt||busy||raw>.5)return;   // the pause while models arrive says nothing about the device
@@ -1150,7 +1151,7 @@ const folk=[],folkG=new THREE.Group();let folkOn=false,folkReady=null,speaking=n
 const FC=.25,FW=192,FH=136,FX=-19,FZ=-15.5;let fmask=null,fcells=null;   // where feet can go indoors, on a 25 cm grid
 const fcell=(x,z)=>{const i=Math.floor((x-FX)/FC),j=Math.floor((z-FZ)/FC);return i<0||j<0||i>=FW||j>=FH?-1:j*FW+i},fpos=k=>[FX+(k%FW+.5)*FC,FZ+(Math.floor(k/FW)+.5)*FC];
 function folkMap(){fmask=new Float32Array(FW*FH).fill(NaN);const keep=atY;for(const r of [...ROOMS,{n:4,r:[[4.6,7.6,-2.9,0]]}])if(r.n&&!r.raw)for(const q of r.r)for(let k=0;k<FW*FH;k++){const [x,z]=fpos(k);if(x<q[0]-.3||x>q[1]+.3||z<q[2]-.3||z>q[3]+.3)continue;
-    atY=0;const y=floorY(x,z);atY=y;if(y>-1.5&&!(r.n===1&&y<-.05)&&!(x>.2&&x<7.3&&z>0&&z<SE)&&free(x,z))fmask[k]=y}atY=keep;
+    atY=0;const y=floorY(x,z);atY=y;if(y>-1.5&&!(r.n===1&&y<-.05)&&!(x>.2&&x<7.3&&z>0&&z<SE)&&free(x,z)&&!folk.some(f=>{if(!f.k.flat)return false;const s=Math.sin(f.dir),c=Math.cos(f.dir),t=clamp((x-f.x)*s+(z-f.z)*c,-.95,.95);return Math.hypot(x-f.x-s*t,z-f.z-c*t)<.42}))fmask[k]=y}atY=keep;
   fcells=ROOMS.filter(r=>r.n&&!r.raw&&r.r.length).map(r=>{const a=[];for(let k=0;k<FW*FH;k++){const [x,z]=fpos(k);if(!isNaN(fmask[k])&&r.r.some(q=>x>q[0]&&x<q[1]&&z>q[2]&&z<q[3]))a.push(k)}return a}).filter(a=>a.length)}
 const fopen=(a,b)=>Math.abs(fmask[a]-fmask[b])<.3;   // false for walls: they are NaN
 function straight(x0,z0,x1,z1){const n=Math.ceil(Math.hypot(x1-x0,z1-z0)/.1);let c=fcell(x0,z0);for(let i=1;i<=n;i++){const d=fcell(lerp(x0,x1,i/n),lerp(z0,z1,i/n));if(d<0||!fopen(c,d))return false;c=d}return true}
@@ -1267,22 +1268,71 @@ async function realThings(){
   const pines=async()=>{let t=await pics.loadAsync('assets/tex/pines.webp');if(MOBILE)t=fitTex(t,1536);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=ANI;const m=lit(new THREE.MeshStandardMaterial({map:t,roughness:.85}));
     for(const [o,part,i] of PINES){const u=o.geometry.attributes.uv;for(let k=0;k<4;k++)u.setXY(k,(i+k%2)/6,(k<2?1:0)*.5+(part?0:.5));u.needsUpdate=true;o.material=m}done.push('pines')};
   /* The mannequin is assets/models/figure.glb. Overwrite that file with any .glb to replace it for good, or use the button in the
-     Rooms panel to try one from your own device (nothing is uploaded). Feet go on the slab, odd units are scaled to 1.72 m,
-     and a clip called idle, else the first one, plays on a loop. */
-  const setFigure=async buf=>{const head=new TextDecoder().decode(new Uint8Array(buf,0,Math.min(buf.byteLength,3e6)));
-    if(head.includes('KHR_draco_mesh_compression')&&!loader.dracoLoader){const {DRACOLoader}=await import('three/addons/loaders/DRACOLoader.js');loader.setDRACOLoader(new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/'))}
-    if(head.includes('EXT_meshopt_compression'))loader.setMeshoptDecoder((await import('three/addons/libs/meshopt_decoder.module.js')).MeshoptDecoder);
-    const g=await loader.parseAsync(buf,''),root=new THREE.Group(),body=g.scene,seen=new Set();root.add(body);root.updateMatrixWorld(true);
-    body.traverse(o=>{if(o.isLight||o.isCamera)o.visible=false;if(!o.isMesh)return;o.castShadow=o.receiveShadow=true;if(o.isSkinnedMesh)o.frustumCulled=false;for(const m of [].concat(o.material))if(m.isMeshStandardMaterial&&!seen.has(m)){seen.add(m);m.envMap=envMap;lit(m,{env:!!envMap})}});
-    const mixer=g.animations.length?new THREE.AnimationMixer(body):null;if(mixer){mixer.clipAction(g.animations.find(a=>/idle/i.test(a.name))||g.animations[0]).play();mixer.update(0);root.updateMatrixWorld(true)}
-    const box=()=>new THREE.Box3().setFromObject(body,true);let b=box(),h=b.max.y-b.min.y;if(!(h>0&&h<1e6))throw new Error('empty model');if(h<.4||h>3.2){root.scale.setScalar(1.72/h);root.updateMatrixWorld(true);b=box()}
+     Rooms panel to try one from your own device (nothing is uploaded). Feet go on the slab and odd units are scaled to 1.72 m.
+     Heavy files are read piece by piece and only what is drawn is taken: shape keys, spare UV layers, unused images, clear shells and
+     every clip not called idle stay on disk, and textures are shrunk one at a time to fit a memory budget. */
+  const LIMIT=MOBILE?{tris:500000,tex:100e6,px:1024}:{tris:3000000,tex:320e6,px:2048};
+  const plainError=m=>Object.assign(new Error(m),{plain:true});
+  async function slim(file,say){
+    const h=new DataView(await file.slice(0,20).arrayBuffer());if(h.byteLength<20||h.getUint32(0,true)!==0x46546c67)throw plainError(/\.blend$/i.test(file.name||'')?'That is a Blender file. Export it as .glb first':'That is not a .glb file');
+    if(h.getUint32(4,true)!==2)throw plainError('That .glb is an old version. Export it as glTF 2.0');
+    const jl=h.getUint32(12,true),J=JSON.parse(await file.slice(20,20+jl).text()),BIN=28+jl,ext=J.extensionsUsed||[];
+    if((J.buffers||[]).some(b=>b.uri))throw plainError('That model keeps its data in other files. Export a single .glb');if(ext.includes('KHR_texture_basisu'))throw plainError('KTX2 textures are not supported. Use PNG, JPEG or WebP');
+    const mats=J.materials||[],hidden=mats.map(m=>{const p=m.pbrMetallicRoughness||{},a=p.baseColorFactor?.[3]??1;return m.alphaMode==='BLEND'&&a<=.01||m.alphaMode==='MASK'&&a<(m.alphaCutoff??.5)||(m.extensions?.KHR_materials_transmission?.transmissionFactor||0)>.5});
+    const live=new Set(),walk=i=>{const n=J.nodes[i];if(n.mesh!==undefined)live.add(n.mesh);(n.children||[]).forEach(walk)};(J.scenes?.[J.scene||0]?.nodes||[]).forEach(walk);
+    let tris=0,keys=0;const used=new Set(),acc=new Set();
+    (J.meshes||[]).forEach((m,mi)=>{delete m.weights;if(m.extras)delete m.extras.targetNames;const keep=m.primitives.filter(p=>live.has(mi)&&!hidden[p.material]&&(p.mode??4)>=4);if(!keep.length)keep.push({attributes:{},mode:0});m.primitives=keep;
+      for(const p of keep){keys=Math.max(keys,p.targets?.length||0);delete p.targets;const mt=mats[p.material],uv=new Set();if(mt){used.add(p.material);for(const t of [mt.pbrMetallicRoughness?.baseColorTexture,mt.pbrMetallicRoughness?.metallicRoughnessTexture,mt.normalTexture,mt.occlusionTexture,mt.emissiveTexture])if(t)uv.add('TEXCOORD_'+(t.extensions?.KHR_texture_transform?.texCoord??t.texCoord??0))}
+        const D=p.extensions?.KHR_draco_mesh_compression;for(const k of Object.keys(p.attributes))if(/^(TEXCOORD_|TANGENT|JOINTS_[1-9]|WEIGHTS_[1-9]|COLOR_[1-9]|_)/.test(k)&&!uv.has(k)){delete p.attributes[k];if(D)delete D.attributes[k]}else acc.add(p.attributes[k]);
+        if(p.indices!==undefined)acc.add(p.indices);const c=J.accessors[p.indices??p.attributes.POSITION]?.count||0;tris+=(p.mode??4)===4?c/3:c}});
+    for(const n of J.nodes||[])delete n.weights;(J.skins||[]).forEach(k=>k.inverseBindMatrices!==undefined&&acc.add(k.inverseBindMatrices));
+    tris=Math.round(tris);if(!tris)throw plainError('There is nothing to show in that file');if(tris>LIMIT.tris)throw plainError(`Too detailed for this device: ${Math.round(tris/1000)}k triangles, the limit is ${LIMIT.tris/1000}k`);
+    const idle=(J.animations||[]).find(a=>/idle/i.test(a.name||''));if(idle){idle.channels=idle.channels.filter(c=>c.target.path!=='weights');const a=[...new Set(idle.channels.map(c=>c.sampler))];idle.samplers=a.map(k=>idle.samplers[k]);idle.channels.forEach(c=>c.sampler=a.indexOf(c.sampler));idle.samplers.forEach(q=>{acc.add(q.input);acc.add(q.output)})}J.animations=idle?[idle]:[];
+    // textures: colour first, then relief, then the rest, as far as the budget goes
+    const slots=[[],[],[]];mats.forEach((m,k)=>{if(!used.has(k))return;if(m.extensions)m.extensions=Object.fromEntries(Object.entries(m.extensions).filter(([n])=>/unlit|emissive_strength/.test(n)));const p=m.pbrMetallicRoughness||{};
+      for(const [o,n,l] of [[p,'baseColorTexture',0],[m,'emissiveTexture',0],[m,'normalTexture',1],[p,'metallicRoughnessTexture',2],[m,'occlusionTexture',2]])if(o[n])slots[l].push([o,n])});
+    for(const x of J.textures||[]){x.source=x.extensions?.EXT_texture_webp?.source??x.source;delete x.extensions}   // else three's own WebP reader steps in first
+    const src=t=>J.textures[t].source,pics=new Set();let px=LIMIT.px;
+    slots.forEach((l,k)=>{const add=new Set([...pics,...l.map(([o,n])=>src(o[n].index))]);let S=px;while(S>(k?512:256)&&add.size*S*S*5.34>LIMIT.tex)S/=2;if(k&&add.size*S*S*5.34>LIMIT.tex){for(const [o,n] of l){if(!pics.has(src(o[n].index)))delete o[n]}return}px=S;for(const a of add)pics.add(a)});
+    // copy the kept pieces out of the file
+    const views=J.bufferViews||[],out=[],parts=[],whole=new Map();let at=0;const push=async(o,l)=>{const b=await file.slice(BIN+o,BIN+o+l).arrayBuffer();if(b.byteLength<l)throw plainError('That file is cut short. Try copying it again');parts.push(b);const s=at,pad=(4-l%4)%4;if(pad)parts.push(new Uint8Array(pad));at+=l+pad;return s};
+    const SZ={5120:1,5121:1,5122:2,5123:2,5125:4,5126:4},NC={SCALAR:1,VEC2:2,VEC3:3,VEC4:4,MAT2:4,MAT3:9,MAT4:16};
+    const view=async k=>{if(!whole.has(k)){const v={...views[k]},q=v.extensions?.EXT_meshopt_compression;if(q){const l=q.byteLength;v.extensions={EXT_meshopt_compression:{...q,buffer:0,byteOffset:await push(q.byteOffset||0,l)}};v.byteOffset=0}else v.byteOffset=await push(v.byteOffset||0,v.byteLength);v.buffer=0;whole.set(k,out.push(v)-1)}return whole.get(k)};
+    for(const k of acc){const a=J.accessors[k];if(!a)continue;for(const q of a.sparse?[a.sparse.indices,a.sparse.values]:[])q.bufferView=await view(q.bufferView);if(a.bufferView===undefined)continue;const v=views[a.bufferView];
+      if(v.byteStride||v.extensions)a.bufferView=await view(a.bufferView);else{const l=SZ[a.componentType]*NC[a.type]*a.count;a.bufferView=out.push({buffer:0,byteOffset:await push((v.byteOffset||0)+(a.byteOffset||0),l),byteLength:l,...v.target&&{target:v.target}})-1;a.byteOffset=0}}
+    for(const m of J.meshes)for(const p of m.primitives){const D=p.extensions?.KHR_draco_mesh_compression;if(D)D.bufferView=await view(D.bufferView)}
+    const images=(J.images||[]).map(im=>im.bufferView===undefined?null:{o:BIN+(views[im.bufferView].byteOffset||0),l:views[im.bufferView].byteLength,t:im.mimeType});J.bufferViews=out;J.buffers=[{byteLength:at}];
+    // blank meshes stay in the list so that numbering holds, but nothing points at them
+    const blank=new Set(J.meshes.map((m,k)=>m.primitives[0].mode===0?k:-1));for(const n of J.nodes)if(blank.has(n.mesh)){delete n.mesh;delete n.skin}
+    const js=new TextEncoder().encode(JSON.stringify(J)),jp=(4-js.length%4)%4,head=new DataView(new ArrayBuffer(20)),bh=new DataView(new ArrayBuffer(8));[0x46546c67,2,28+js.length+jp+at,js.length+jp,0x4e4f534a].forEach((v,k)=>head.setUint32(k*4,v,true));bh.setUint32(0,at,true);bh.setUint32(4,0x4e4942,true);
+    const buf=await new Blob([head,js,' '.repeat(jp),bh,...parts]).arrayBuffer();
+    let n=0;const bitmaps=new Map(),size=async b=>{const d=new DataView(await b.slice(0,65536).arrayBuffer()),u=k=>d.getUint16(k);if(d.getUint32(0)===0x89504e47)return [d.getUint32(16),d.getUint32(20)];if(u(0)===0xffd8)for(let k=2;k+9<d.byteLength;){const m=u(k);if(m>=0xffc0&&m<=0xffcf&&![0xffc4,0xffc8,0xffcc].includes(m))return [u(k+7),u(k+5)];k+=2+u(k+2)}return null};
+    let line=Promise.resolve();const bitmap=k=>{if(!bitmaps.has(k)){const p=line.then(async()=>{say(`Texture ${++n} of ${pics.size}`);const im=images[k],b=file.slice(im.o,im.o+im.l,im.t),o={premultiplyAlpha:'none',colorSpaceConversion:'none'},z=await size(b);
+        const to=(w,h)=>{const q=Math.min(1,px/Math.max(w,h));return q<1?{...o,resizeWidth:Math.max(1,Math.round(w*q)),resizeHeight:Math.max(1,Math.round(h*q)),resizeQuality:'medium'}:o};
+        if(z)return createImageBitmap(b,to(...z));const f=await createImageBitmap(b,o),q=to(f.width,f.height);if(q===o)return f;const g=await createImageBitmap(f,q);f.close();return g});line=p.catch(()=>{});bitmaps.set(k,p)}return bitmaps.get(k)};   // one at a time: a 4K picture needs 64 MB while it is being shrunk
+    const W={33071:THREE.ClampToEdgeWrapping,33648:THREE.MirroredRepeatWrapping},plugin=parser=>({name:'slim',async loadTexture(k){const d=J.textures[k],q=J.samplers?.[d.sampler]||{},t=new THREE.Texture(await bitmap(src(k)));t.flipY=false;t.wrapS=W[q.wrapS]||THREE.RepeatWrapping;t.wrapT=W[q.wrapT]||THREE.RepeatWrapping;t.anisotropy=MOBILE?2:4;t.needsUpdate=true;parser.associations.set(t,{textures:k});return t}});
+    return {buf,ext,plugin,info:{tris,keys,textures:pics.size,px,mb:+(at/1e6).toFixed(1),of:+(file.size/1e6).toFixed(1)}}}
+  const drop=f=>{scene.remove(f.root);f.root.traverse(o=>{if(!o.isMesh)return;o.geometry.dispose();o.skeleton?.dispose();for(const m of [].concat(o.material)){for(const v of Object.values(m))if(v?.isTexture&&v!==envMap){v.image?.close?.();v.dispose()}m.dispose()}})};
+  function armsDown(body){   // a figure exported in a T or A pose lets its arms hang; anything already posed is left alone
+    const bones={};body.traverse(o=>{if(o.isBone)bones[o.name.replace(/[^a-z0-9]/gi,'').toLowerCase()]??=o});const find=(x,S,a)=>Object.keys(bones).find(n=>new RegExp(a?`^((mixamorig\\d*)?${S}arm|(jbip)?(${x}|${S})(shldr|upperarm)(bend)?|(def)?upperarm(bend)?(${x}|${S}))$`:`^((mixamorig\\d*)?${S}forearm|(jbip)?(${x}|${S})(forearm|lowerarm)(bend)?|(def)?(forearm|lowerarm)(bend)?(${x}|${S}))$`).test(n));
+    const P=[['l','left'],['r','right']].map(([x,S])=>{const a=bones[find(x,S,1)],b=bones[find(x,S,0)];if(!a||!b)return null;const p=a.getWorldPosition(new THREE.Vector3()),d=b.getWorldPosition(new THREE.Vector3()).sub(p).normalize();return {a,d}});
+    if(P.some(p=>!p||Math.abs(p.d.x)<.5||p.d.y<-.85||p.d.y>.35)||P[0].d.x*P[1].d.x>0||Math.abs(P[0].d.y-P[1].d.y)>.1)return;
+    for(const {a,d} of P){const q=new THREE.Quaternion().setFromUnitVectors(d,new THREE.Vector3(Math.sign(d.x)*.2,-1,.04).normalize()),w=a.getWorldQuaternion(new THREE.Quaternion()),p=a.parent.getWorldQuaternion(new THREE.Quaternion()).invert();a.quaternion.copy(p.multiply(q).multiply(w))}body.updateMatrixWorld(true)}
+  const setFigure=async(file,say=()=>{},own=false)=>{const {buf,ext,plugin,info}=await slim(file,say),L=new GLTFLoader();L.register(plugin);
+    if(ext.includes('KHR_draco_mesh_compression')){const {DRACOLoader}=await import('three/addons/loaders/DRACOLoader.js');L.setDRACOLoader(new DRACOLoader().setWorkerLimit(1).setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/'))}
+    if(ext.includes('EXT_meshopt_compression'))L.setMeshoptDecoder((await import('three/addons/libs/meshopt_decoder.module.js')).MeshoptDecoder);
+    if(figure?.own){drop(figure);figure=null}   // never hold two heavy models at once
+    let g;try{g=await L.parseAsync(buf,'')}finally{L.dracoLoader?.dispose()}say('Placing it');const root=new THREE.Group(),body=g.scene,seen=new Set();root.add(body);root.updateMatrixWorld(true);
+    body.traverse(o=>{if(o.isLight||o.isCamera)o.visible=false;if(!o.isMesh)return;o.castShadow=o.receiveShadow=true;if(o.isSkinnedMesh)o.frustumCulled=false;for(const m of [].concat(o.material)){if(seen.has(m))continue;seen.add(m);if(m.transparent&&m.map&&m.opacity>.98){m.alphaTest=.3;m.depthWrite=true}if(m.isMeshStandardMaterial){m.envMap=envMap;lit(m,{env:!!envMap})}}});
+    const mixer=g.animations.length?new THREE.AnimationMixer(body):null;if(mixer){mixer.clipAction(g.animations[0]).play();mixer.update(0);root.updateMatrixWorld(true)}else armsDown(body);
+    const box=()=>new THREE.Box3().setFromObject(body,true);let b=box(),h=b.max.y-b.min.y;if(!(h>0&&h<1e6))throw plainError('There is nothing to show in that file');if(h<1.2||h>2.4){root.scale.setScalar(1.72/h);root.updateMatrixWorld(true);b=box()}
     root.position.set(-(b.min.x+b.max.x)/2,-b.min.y,-(b.min.z+b.max.z)/2);const stand=new THREE.Group();stand.add(root);stand.position.set(FIG[0],FIG[2],FIG[1]);stand.rotation.y=.45;stand.visible=!wasHid;
-    if(figure){scene.remove(figure.root);figure.root.traverse(o=>{if(o.isMesh){o.geometry.dispose();for(const m of [].concat(o.material)){m.map?.dispose();m.dispose()}}})}
-    scene.add(stand);figure={root:stand,mixer};renderer.shadowMap.needsUpdate=true;return h};
-  const mannequin=async()=>{const q=await fetch('assets/models/figure.glb');if(!q.ok)throw q.status;await setFigure(await q.arrayBuffer());done.push('figure')};
+    if(figure)drop(figure);scene.add(stand);figure={root:stand,mixer,own,info};renderer.shadowMap.needsUpdate=true;if(own)console.info('figure',JSON.stringify(info));return info};
+  const mannequin=async()=>{const q=await fetch('assets/models/figure.glb');if(!q.ok)throw q.status;await setFigure(await q.blob());done.push('figure')};
   const label=$('swap').textContent;$('swap').hidden=false;$('swap').onclick=()=>$('file').click();
-  $('file').onchange=async()=>{const f=$('file').files[0];if(!f)return;$('swap').textContent='Loading '+f.name;try{await setFigure(await f.arrayBuffer());$('swap').textContent=label;panel(false);place({at:[FIG[0]+1.3,FIG[1]+2.7],to:[FIG[0],FIG[2]+1,FIG[1]]})}
-    catch(e){console.info('figure not loaded',e);$('swap').textContent='Could not open that file. Try another .glb'}$('file').value=''};
+  $('file').onchange=async()=>{const f=$('file').files[0];if(!f||$('swap').disabled)return;const say=t=>{$('swap').textContent=t};say('Reading '+f.name);$('swap').disabled=true;busy=true;
+    try{await setFigure(f,say,true);say(label);panel(false);place({at:[FIG[0]+1.3,FIG[1]+2.7],to:[FIG[0],FIG[2]+1,FIG[1]]})}
+    catch(e){console.info('figure not loaded',e);say(e.plain?e.message:'Could not open that file. Try another .glb');if(!figure)await mannequin().catch(()=>{})}$('file').value='';$('swap').disabled=false;busy=false};
   const fit=(g,[w,h,d,y0])=>{g.computeBoundingBox();const b=g.boundingBox,c=b.getCenter(new THREE.Vector3()),z=b.getSize(new THREE.Vector3());return g.translate(-c.x,-b.min.y,-c.z).scale(w/z.x,h/z.y,d/z.z).translate(0,y0,0)};
   const put=(geo,mat,list,den,cast)=>{if(!list.length)return;const m=new THREE.InstancedMesh(geo,mat,list.length);list.forEach((q,i)=>{m.setMatrixAt(i,q.m);m.setColorAt(i,q.c)});m.castShadow=cast&&!den;m.receiveShadow=!den;if(den)m.userData.den=true;m.userData.real=true;
     m.computeBoundingSphere();m.visible=den?!!wasSeen:!wasHid;scene.add(m)};
