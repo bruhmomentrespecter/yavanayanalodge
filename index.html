@@ -86,7 +86,7 @@ h1{font:500 clamp(22px,3.4vw,34px)/1.1 "Shippori Mincho",serif;margin:0}
   <button id="mute" aria-pressed="false" hidden>Rain sound: on</button>
   <button id="folk" aria-pressed="false">Characters: off</button>
   <div id="rooms"></div>
-  <button id="swap" hidden>Swap the garden mannequin (.glb)</button><input id="file" type="file" hidden>
+  <button id="swap" hidden>Swap the bowing mannequin (.glb)</button><input id="file" type="file" hidden>
 </div>
 <div id="stick" aria-hidden="true"><i></i></div>
 <button id="sit" class="solid" hidden>Sit down</button>
@@ -301,7 +301,7 @@ function limb(key,a,b,r0,r1,col,n=8){const A=new THREE.Vector3(...a),B=new THREE
 function prop(n,at,draw){tag='@'+n+':';draw();tag='';for(const [x,y,z,ry=0,w=1,h=1,d=1,col=0xffffff] of at)(REAL[n]??=[]).push({m:mat4(x,y,wz(x,z),0,ry,0,w,h,d),col,den:!!zone})}
 const insts=new Map();                            // instanced sets: geometry + material -> matrices, colours
 function inst(name,geo,mat,m,col){const plain=zone+name;name=zone+tag+name;let s=insts.get(name);if(!s)insts.set(name,s={geo:tag.startsWith('@oak')&&insts.get(plain)?.geo||geo(),mat,m:[],c:[]});m.elements[14]=wz(m.elements[12],m.elements[14]);s.m.push(m);s.c.push(col??0xffffff)}
-const FIG=[-17.4,-27.2];                           // where the mannequin stands: x, z, (y)
+const FIG=[13,-6.86];                               // where the mannequin bows, at a cushion in the garden living room: x, z, (y)
 const PINES=[];                                    // screen panels waiting for the painting: [mesh, screen, panel]
 const solids=[], lamps=[], walk=[];                // colliders, light sources, walkable floors
 const denLamps=[],block=(x0,x1,z0,z1,o={})=>{if(zone)return;z0=wz((x0+x1)/2,z0);z1=wz((x0+x1)/2,z1);solids.push({x0:Math.min(x0,x1),x1:Math.max(x0,x1),z0:Math.min(z0,z1),z1:Math.max(z0,z1),...o})};
@@ -821,7 +821,7 @@ inFinal(()=>{zone='den:';
 for(const x of [1.2,5.9])for(const o of [-.4,.4])seat(x+o,10.02,.5,[x+o,-.2,30]);
 seat(-11.8,10.4,.22,[-11.8,-.4,30]);seat(-13.8,10.4,.22,[-13.8,-.4,30]);seat(-9.8,10.4,.22,[-9.8,-.4,30]);
 seat(-8.5,2.1,.34,[-6.5,-.55,2.9]);seat(-8.5,3.9,.34,[-6.5,-.55,3.1]);seat(-12.9,4.05,.1,[-12.9,-.6,2.8]);
-for(let i=0;i<4;i++){seat(12.1+i*1.33,-2.1,.46,[12.1+i*1.1,1.1,-20]);seat(11.4+i*1.6,-7.3,.12,[11.4+i*1.6,.6,-20])}seat(6.7,-7.4,.12,[6,.6,-20]);seat(8.4,-7.4,.12,[8,.6,-20]);
+for(let i=0;i<4;i++){seat(12.1+i*1.33,-2.1,.46,[12.1+i*1.1,1.1,-20]);if(i!==1)seat(11.4+i*1.6,-7.3,.12,[11.4+i*1.6,.6,-20])}seat(6.7,-7.4,.12,[6,.6,-20]);seat(8.4,-7.4,.12,[8,.6,-20]);
 seat(12.4,5.3,.46,[15.6,1,2]);seat(13.3,5.3,.46,[15.6,1,2]);seat(13,-.75,.46,[15.6,1,2]);seat(12,1.1,.2,[15,.9,2]);seat(11.9,2.6,.2,[15,.9,2]);seat(14.6,2,.62,[11,1,2.2]);
 for(const x of [-14.5,-13.1])seat(x,-7.65,.02,[x,.8,-20]);seat(-9.05,-8.9,.46,[-2.4,1.4,-7]);seat(4.25,-8.9,.46,[-2.4,1.4,-7]);
 for(const x of [-3.6,-2.4,-1.2])seat(x,-14.5,0,[-2.4,1.7,-5.5]);
@@ -864,10 +864,10 @@ for(let i=0;i<(MOBILE?46:90);i++){const x=rr(-28,27),z=rr(-41,-18),p=Math.hypot(
   const tx=20.9,tz=3.6,P=[[tx,wy-.1,tz],[tx-.35,wy+.8,tz+.12],[tx-.95,wy+1.55,tz+.3],[tx-1.7,wy+2.05,tz+.45]];for(let i=0;i<3;i++)limb('bark',P[i],P[i+1],.17-.04*i,.13-.04*i,0x7d8066,8);block(tx-.2,tx+.2,tz-.2,tz+.2);
   for(let i=0;i<9;i++){const b=P[1+i%3],a=i*2.3,e=[b[0]+Math.cos(a)*rr(.5,.95)-.25,b[1]+rr(.35,.85),b[2]+Math.sin(a)*rr(.5,.95)];limb('bark',b,e,.045,.014,0x7d8066,5);tuft(e[0],e[1],e[2],.62,.36,.62,i%3?0x64763f:0xd4d0b8);
     if(i<8)for(let k=0;k<2;k++){const q=.45+.3*k,p=b.map((v,j)=>lerp(v,e[j],q));box('cloth',p[0],p[1]-.2,p[2],.045,rr(.26,.44),.012,{ry:rr(0,3),rz:rr(-.12,.12),col:[0xa9a48c,0x7f8f95,0xa07c6a,0x8c9478][(i+k)%4]})}}}
-{ // stones in the moss: a niche shrine, a standing stone, a slab for the figure, extra boulders
+{ // stones in the moss: a niche shrine, a standing stone, extra boulders
   const nx=11.6,nz=-17.4,y=floorY(nx,nz);box('lime',nx,y+.45,nz,.8,1.1,.5);box('lime',nx,y+1.05,nz,1,.14,.7);box('lacquer',nx,y+.55,nz+.24,.34,.46,.04,{col:0x0c0d0b});inst('glowcandle',candleG,glow,mat4(nx,y+.42,nz+.27,0,0,0,.07,.17,.07));lamp(nx,y+.6,nz+.5,.4);block(nx-.45,nx+.45,nz-.3,nz+.3);
   const ox=-20.6,oz=-26.4,oy=floorY(ox,oz);inst('rock',rockG,rockM(),mat4(ox,oy+.12,oz,.03,.4,.05,.52,1.75,.32),0xa4a69d);block(ox-.35,ox+.35,oz-.3,oz+.3);
-  const [fx,fz]=FIG,fy=FIG[2]=floorY(fx,fz)+.09;cyl('lime',fx,fy-.4,fz,.74,.7,.4,{n:22,col:0x8f8f86});for(let i=0;i<9;i++){const a=i*.7+.2,q=.34+.09*(i%3);inst('rock',rockG,rockM(),mat4(ox+Math.cos(a)*q,oy+.02,oz+Math.sin(a)*q*.8,.3*i,i*1.9,.2*i,.17+.03*(i%4),.12+.03*(i%2),.15),0x9a9c92)}block(fx-.32,fx+.32,fz-.32,fz+.32);
+  for(let i=0;i<9;i++){const a=i*.7+.2,q=.34+.09*(i%3);inst('rock',rockG,rockM(),mat4(ox+Math.cos(a)*q,oy+.02,oz+Math.sin(a)*q*.8,.3*i,i*1.9,.2*i,.17+.03*(i%4),.12+.03*(i%2),.15),0x9a9c92)}FIG[2]=floorY(FIG[0],FIG[1])+.01;block(FIG[0]-.36,FIG[0]+.36,FIG[1]-.5,FIG[1]+.5);
   for(let i=0;i<(MOBILE?14:26);i++){const x=rr(-27,26),z=rr(-41,-33);if(Math.hypot((x+2.6)/8.8,(z+27)/5.8)<1)continue;const q=rr(.12,.3);inst('rockS',rockS,rockM(),mat4(x,floorY(x,z)+q*.2,z,0,i,0,q*1.3,q,q),0x9a9c93)}}
 const SHR=[-2.6,-36.1], GRK=[9.4,-37.2];
 { // Aphrodite crouching at the pond's edge; the Greek Slave tall on a mossy pedestal where the mist gathers
@@ -1268,7 +1268,8 @@ async function realThings(){
   const pines=async()=>{let t=await pics.loadAsync('assets/tex/pines.webp');if(MOBILE)t=fitTex(t,1536);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=ANI;const m=lit(new THREE.MeshStandardMaterial({map:t,roughness:.85}));
     for(const [o,part,i] of PINES){const u=o.geometry.attributes.uv;for(let k=0;k<4;k++)u.setXY(k,(i+k%2)/6,(k<2?1:0)*.5+(part?0:.5));u.needsUpdate=true;o.material=m}done.push('pines')};
   /* The mannequin is assets/models/figure.glb. Overwrite that file with any .glb to replace it for good, or use the button in the
-     Rooms panel to try one from your own device (nothing is uploaded). Feet go on the slab and odd units are scaled to 1.72 m.
+     Rooms panel to try one from your own device (nothing is uploaded). It rests on the floor at its cushion; centimetres and odd
+     units are scaled, going by the longest side, so a kneeling or lying figure keeps its size.
      Heavy files are read piece by piece and only what is drawn is taken: shape keys, spare UV layers, unused images, clear shells and
      every clip not called idle stay on disk, and textures are shrunk one at a time to fit a memory budget. */
   const LIMIT=MOBILE?{tris:500000,tex:100e6,px:1024}:{tris:3000000,tex:320e6,px:2048};
@@ -1325,13 +1326,13 @@ async function realThings(){
     let g;try{g=await L.parseAsync(buf,'')}finally{L.dracoLoader?.dispose()}say('Placing it');const root=new THREE.Group(),body=g.scene,seen=new Set();root.add(body);root.updateMatrixWorld(true);
     body.traverse(o=>{if(o.isLight||o.isCamera)o.visible=false;if(!o.isMesh)return;o.castShadow=o.receiveShadow=true;if(o.isSkinnedMesh)o.frustumCulled=false;for(const m of [].concat(o.material)){if(seen.has(m))continue;seen.add(m);if(m.transparent&&m.map&&m.opacity>.98){m.alphaTest=.3;m.depthWrite=true}if(m.isMeshStandardMaterial){m.envMap=envMap;lit(m,{env:!!envMap})}}});
     const mixer=g.animations.length?new THREE.AnimationMixer(body):null;if(mixer){mixer.clipAction(g.animations[0]).play();mixer.update(0);root.updateMatrixWorld(true)}else armsDown(body);
-    const box=()=>new THREE.Box3().setFromObject(body,true);let b=box(),h=b.max.y-b.min.y;if(!(h>0&&h<1e6))throw plainError('There is nothing to show in that file');if(h<1.2||h>2.4){root.scale.setScalar(1.72/h);root.updateMatrixWorld(true);b=box()}
-    root.position.set(-(b.min.x+b.max.x)/2,-b.min.y,-(b.min.z+b.max.z)/2);const stand=new THREE.Group();stand.add(root);stand.position.set(FIG[0],FIG[2],FIG[1]);stand.rotation.y=.45;stand.visible=!wasHid;
+    const box=()=>new THREE.Box3().setFromObject(body,true);let b=box();const z=b.getSize(new THREE.Vector3()),h=Math.max(z.x,z.y,z.z);if(!(h>0&&h<1e6))throw plainError('There is nothing to show in that file');if(h<.7||h>2.6){root.scale.setScalar(h>70&&h<260?.01:1.72/h);root.updateMatrixWorld(true);b=box()}
+    root.position.set(-(b.min.x+b.max.x)/2,-b.min.y,-(b.min.z+b.max.z)/2);const stand=new THREE.Group();stand.add(root);stand.position.set(FIG[0],FIG[2],FIG[1]);stand.rotation.y=PI;stand.visible=!wasHid;
     if(figure)drop(figure);scene.add(stand);figure={root:stand,mixer,own,info};renderer.shadowMap.needsUpdate=true;if(own)console.info('figure',JSON.stringify(info));return info};
   const mannequin=async()=>{const q=await fetch('assets/models/figure.glb');if(!q.ok)throw q.status;await setFigure(await q.blob());done.push('figure')};
   const label=$('swap').textContent;$('swap').hidden=false;$('swap').onclick=()=>$('file').click();
   $('file').onchange=async()=>{const f=$('file').files[0];if(!f||$('swap').disabled)return;const say=t=>{$('swap').textContent=t};say('Reading '+f.name);$('swap').disabled=true;busy=true;
-    try{await setFigure(f,say,true);say(label);panel(false);place({at:[FIG[0]+1.3,FIG[1]+2.7],to:[FIG[0],FIG[2]+1,FIG[1]]})}
+    try{await setFigure(f,say,true);say(label);panel(false);place({at:[FIG[0]+1.5,FIG[1]-2.4],to:[FIG[0],FIG[2]+.7,FIG[1]]})}
     catch(e){console.info('figure not loaded',e);say(e.plain?e.message:'Could not open that file. Try another .glb');if(!figure)await mannequin().catch(()=>{})}$('file').value='';$('swap').disabled=false;busy=false};
   const fit=(g,[w,h,d,y0])=>{g.computeBoundingBox();const b=g.boundingBox,c=b.getCenter(new THREE.Vector3()),z=b.getSize(new THREE.Vector3());return g.translate(-c.x,-b.min.y,-c.z).scale(w/z.x,h/z.y,d/z.z).translate(0,y0,0)};
   const put=(geo,mat,list,den,cast)=>{if(!list.length)return;const m=new THREE.InstancedMesh(geo,mat,list.length);list.forEach((q,i)=>{m.setMatrixAt(i,q.m);m.setColorAt(i,q.c)});m.castShadow=cast&&!den;m.receiveShadow=!den;if(den)m.userData.den=true;m.userData.real=true;
