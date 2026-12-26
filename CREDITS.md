@@ -2,7 +2,7 @@
 
 ## Attribution required
 
-These four need their credit lines kept with the project.
+These five need their credit lines kept with the project.
 
 - **"Sleeping Hermaphroditos"** (https://sketchfab.com/3d-models/f2ff3a351ee94c709d0569a664fbbc59)
   by LZ Creation, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). A scan of the marble in the
@@ -15,6 +15,27 @@ These four need their credit lines kept with the project.
 - **Pine Trees**, pair of six-panel screens by Hasegawa Tohaku (1539-1610), National Treasure, Tokyo National Museum.
   Created by editing images from ColBase: Integrated Collections Database of the National Institutes for Cultural
   Heritage, Japan (https://colbase.nich.go.jp/collection_items/tnm/A-10471). Modified: cropped, resized, recompressed.
+
+- **Two rugs, the daybeds and the round table** (`rugrust`, `rugteal`, `daybed`, `roundtable`) from
+  [Amazon Berkeley Objects](https://amazon-berkeley-objects.s3.amazonaws.com/index.html), licensed under
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Models: Amazon.com. Dataset: Matthieu Guillaumin, Thomas Dideriksen,
+  Kenan Deng, Himanshu Arora (Amazon.com), Jasmine Collins and Jitendra Malik (UC Berkeley). Items B075Z99LGW, B075Z8Z377,
+  B075X4F578, B075Z8WD59. Modified: fewer triangles, textures resized, resized and tinted in the page.
+
+## Hanging scrolls
+
+All from the National Museum of Asian Art, Smithsonian Institution (Freer Gallery of Art collection), CC0. Cropped and resized. The
+silk mounts marked * were drawn for this project, because the museum's photograph shows only the painting.
+
+| Scroll | Where |
+| --- | --- |
+| [Portrait of Bodhidharma](https://asia.si.edu/object/F1906.261/), traditionally attributed to Wuzhun Shifan, China, Yuan dynasty, 14th century * | meditation room |
+| [Landscape: mountains, stream and houses](https://asia.si.edu/object/F1905.268/), Gakuo Zokyu, Japan, early 16th century * | master bedroom alcove |
+| [Spring Landscape](https://asia.si.edu/object/F1892.28a-c/), Kano Tan'yu, Japan, 1672 | garden living room alcove |
+| [Snow-laden pine and shrub](https://asia.si.edu/object/F1901.84/), signature of Ogata Kenzan, Japan, dated 1741 * | entrance hall |
+| [River landscape: ferry-boat and Mount Fuji](https://asia.si.edu/object/F1903.109/), Katsushika Hokusai, Japan, 1842 | entrance hall |
+| [Spring mists over a riverside pavilion](https://asia.si.edu/object/F1915.26/), traditionally attributed to Ni Zan, China, Ming dynasty * | entrance corridor |
+| [White Herons](https://asia.si.edu/object/F1894.31/), Japan, Edo period | transition steps |
 
 ## Everything else
 
