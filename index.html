@@ -44,6 +44,7 @@ h1{font:500 clamp(22px,3.4vw,34px)/1.1 "Shippori Mincho",serif;margin:0}
 #rain [aria-pressed=true]{background:var(--ink);color:var(--wood)}
 #swap{margin-top:10px;padding:8px 12px}
 #mute,#swap{width:100%;border:1px solid var(--line);border-radius:4px;margin-bottom:10px}
+#rig{position:fixed;z-index:1;top:calc(84px + var(--t));left:calc(14px + var(--l));min-height:44px;padding:0 14px;font-size:14px}
 #folk{width:100%;min-height:44px;border:1px solid var(--line);border-radius:4px;margin-bottom:10px}
 #folk[aria-pressed=true]{background:var(--ink);color:var(--wood)}
 #folk[hidden],#mute[hidden],#swap[hidden]{display:none}
@@ -1198,6 +1199,7 @@ async function setFolk(on){const b=$('folk');if(on&&!folkReady){b.textContent='C
 $('folk').onclick=()=>setFolk(!folkOn);$('talk').onclick=()=>greet(folkNear());$('leave').onclick=hush;try{if(localStorage.getItem('folk'))setFolk(true)}catch{}
 
 let figure=null;                                   // {root, mixer} of the mannequin or its replacement
+const DEBUG=new URLSearchParams(location.search).get('debug')==='1';
 function tick(dt){
   atY=me.y;const den=inDen(me.z),deep=den&&me.z<5,hid=den&&me.z<-.6,seen=den||(me.y<-1&&me.z>8&&me.x>-3&&me.x<10);
   if(deep!==wasDeep||seen!==wasSeen||hid!==wasHid){wasDeep=deep;wasHid=hid;wasSeen=seen;for(const o of scene.children)if(o.userData.den)o.visible=seen;else if(!o.isLight&&o!==sun.target)o.visible=!hid;sun.intensity=deep?0:TIMES[timeName].sun*WX[weather].sun;setFog(deep)}
@@ -1333,12 +1335,16 @@ async function realThings(){
     let g;try{g=await L.parseAsync(buf,'')}finally{L.dracoLoader?.dispose()}say('Placing it');const root=new THREE.Group(),body=g.scene,seen=new Set();root.add(body);root.updateMatrixWorld(true);
     body.traverse(o=>{if(o.isLight||o.isCamera)o.visible=false;if(!o.isMesh)return;o.castShadow=o.receiveShadow=true;if(o.isSkinnedMesh)o.frustumCulled=false;for(const m of [].concat(o.material)){if(seen.has(m))continue;seen.add(m);if(m.transparent&&m.map&&m.opacity>.98){m.alphaTest=.3;m.depthWrite=true}if(m.isMeshStandardMaterial){m.envMap=envMap;lit(m,{env:!!envMap})}}});
     const box=()=>new THREE.Box3().setFromObject(body,true),size=()=>{const z=box().getSize(new THREE.Vector3()),h=Math.max(z.x,z.y,z.z);if(!(h>0&&h<1e6))throw plainError('There is nothing to show in that file');if(h<.7||h>2.6){root.scale.setScalar(h>70&&h<260?.01:1.72/h);root.updateMatrixWorld(true)}};
-    let bow=null;if(own||!g.animations.length)try{const {poseFigure}=await import('./js/retarget.js');size();bow=poseFigure(root);if(own)info.bow=bow}catch(e){if(e.plain)throw e;console.info('bow not applied',e)}   // sized while standing, then bowed
+    let bow=null,rigDebug=null;if(own||!g.animations.length)try{const {poseFigure}=await import('./js/retarget.js');size();const {debug,...got}=poseFigure(root,{debug:DEBUG});bow=got;rigDebug=debug;if(own)info.bow=bow}catch(e){if(e.plain)throw e;console.info('bow not applied',e)}   // sized while standing, then bowed
     const mixer=g.animations.length&&!bow?.ok?new THREE.AnimationMixer(body):null;if(bow?.ok);else if(mixer){mixer.clipAction(g.animations[0]).play();mixer.update(0);root.updateMatrixWorld(true)}else armsDown(body);
     if(!bow?.ok)size();const b=box();
     root.position.set(-(b.min.x+b.max.x)/2,-b.min.y,-(b.min.z+b.max.z)/2);const stand=new THREE.Group();stand.add(root);stand.position.set(FIG[0],FIG[2],FIG[1]);stand.rotation.y=PI;stand.visible=!wasHid;
-    if(figure)drop(figure);scene.add(stand);figure={root:stand,mixer,own,info};renderer.shadowMap.needsUpdate=true;if(own)console.info('figure',JSON.stringify(info));return info};
+    if(figure)drop(figure);scene.add(stand);figure={root:stand,mixer,own,info,debug:rigDebug};renderer.shadowMap.needsUpdate=true;if(own)console.info('figure',JSON.stringify(info));return info};
   const mannequin=async()=>{const q=await fetch('assets/models/bow.glb',{cache:'no-cache'});if(!q.ok)throw q.status;await setFigure(await q.blob());done.push('figure')};
+  if(DEBUG){   // ?debug=1: copy what the bow made of the current figure's rig, to paste into a bug report. Nothing is sent or logged
+    const b=document.createElement('button');b.id='rig';b.className='solid';b.textContent='Copy Pose Debug';document.body.append(b);let back;const tell=t=>{b.textContent=t;clearTimeout(back);back=setTimeout(()=>{b.textContent='Copy Pose Debug'},2500)};
+    b.onclick=async()=>{if(!figure?.debug)return tell('Swap in a .glb first');const text=JSON.stringify(figure.debug,null,1);try{await navigator.clipboard.writeText(text);tell('Copied')}
+      catch{const a=document.createElement('textarea');a.value=text;a.readOnly=true;a.style.cssText='position:fixed;top:0;left:0;opacity:0;font-size:16px;-webkit-user-select:text;user-select:text';document.body.append(a);a.focus();a.setSelectionRange(0,text.length);const ok=document.execCommand('copy');a.remove();tell(ok?'Copied':'Copying is blocked here')}}}
   const label=$('swap').textContent;$('swap').hidden=false;$('swap').onclick=()=>$('file').click();
   $('file').onchange=async()=>{const f=$('file').files[0];if(!f||$('swap').disabled)return;const say=t=>{$('swap').textContent=t};say('Reading '+f.name);$('swap').disabled=true;busy=true;
     try{await setFigure(f,say,true);say(label);panel(false);place({at:[FIG[0]+1.5,FIG[1]-2.4],to:[FIG[0],FIG[2]+.7,FIG[1]]})}

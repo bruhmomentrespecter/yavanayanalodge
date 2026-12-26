@@ -4,6 +4,7 @@
      const {ok, applied, missing} = poseFigure(gltf.scene);              // the mannequin's bow
      poseFigure(gltf.scene, {map: {leftHand: 'Paw_07'}});                // name a bone the matcher cannot guess
      const pose = capturePose(otherMesh); poseFigure(gltf.scene, {pose}); // any other pose
+     poseFigure(gltf.scene, {debug: true}).debug                         // the rig as it was understood, as plain data
 
    Everything is worked out from the bind pose (the skeleton's inverse bind matrices), so it does not matter whether the file
    was exported standing, in a T pose or part way through a clip. A bone the figure lacks is skipped and its neighbours still
@@ -12,6 +13,8 @@
 
    It works on objects already in memory. It loads nothing, sends nothing and keeps nothing. */
 import {Matrix4, Quaternion, Vector3} from 'three';
+
+const BEND_SHARE = .25;   // of a limb's roll, how much its Bend joint takes; the Twist joint below it takes the rest
 
 const LIMB = {
   Shoulder: 'shoulder clavicle collar',
@@ -77,6 +80,7 @@ export function mapBones(skeleton, map = {}) {
   if (n) found.spine2 = spine[n - 1];
   if (n > 1) found.spine = spine[0];
   if (n > 2) found.spine1 = spine[n >> 1];
+  spine.forEach((b, i) => { if (i && i < n - 1 && i !== n >> 1) found['spineExtra' + i] = b; });   // four or more: see spineCurve
   for (const [k, name] of Object.entries(map)) {
     if (!BONES.includes(k)) continue;
     const b = name && all.find(b => b.name === name || nameOf(b) === name);
@@ -85,15 +89,33 @@ export function mapBones(skeleton, map = {}) {
   return found;
 }
 
-/** Bind-pose places and turns of the mapped bones; one with an unusable matrix is dropped. */
-function restOf(skeleton, found) {
+/** Every joint of some meshes that share bones -> its bind-pose matrix, all in the space of the fullest mesh's vertices.
+    An inverse bind matrix starts from the space bindMatrix puts the vertices in, so bindMatrix is taken off again. (GLTFLoader always
+    binds with the identity.) Body and hair can be bound in different spaces; a joint they share says how one lies in the other. */
+function bindOf(meshes, map) {
+  const all = new Map(), fullness = m => Object.keys(mapBones(m.skeleton, map)).length;
+  const sound = m => { const d = m?.determinant(); return !!d && Number.isFinite(d); };
+  const queue = meshes.map(m => ({m, n: fullness(m)})).sort((a, b) => b.n - a.n).map(o => o.m);
+  for (let put = 0; queue.length && put < queue.length;) {   // put: how many in a row had nothing in common with those before
+    const mesh = queue.shift(), {bones, boneInverses} = mesh.skeleton, own = [];
+    if (sound(mesh.bindMatrix)) bones.forEach((b, i) => { if (b && sound(boneInverses[i])) own.push([b, mesh.bindMatrix.clone().invert().multiply(boneInverses[i].clone().invert())]); });
+    const same = own.find(([b]) => all.has(b));
+    if (all.size && !same) { queue.push(mesh); put++; continue; }
+    const over = same && all.get(same[0]).clone().multiply(same[1].clone().invert());
+    for (const [b, m] of own) if (!all.has(b)) all.set(b, over ? m.premultiply(over) : m);
+    put = 0;
+  }
+  return all;
+}
+
+/** Bind-pose places, turns and scales of the mapped bones; one with an unusable matrix is dropped. */
+function restOf(bind, found) {
   const rest = {};
-  for (const [k, b] of Object.entries(found)) {
-    const inv = skeleton.boneInverses[skeleton.bones.indexOf(b)], det = inv?.determinant();
-    if (!det || !Number.isFinite(det)) continue;
-    const at = new Vector3(), turn = new Quaternion();
-    new Matrix4().copy(inv).invert().decompose(at, turn, new Vector3());
-    if (Number.isFinite(at.lengthSq() + turn.lengthSq())) rest[k] = {bone: b, at, turn};
+  for (const [k, bone] of Object.entries(found)) {
+    if (!bind.has(bone)) continue;
+    const at = new Vector3(), turn = new Quaternion(), scale = new Vector3();
+    bind.get(bone).decompose(at, turn, scale);
+    if (Number.isFinite(at.lengthSq() + turn.lengthSq())) rest[k] = {bone, at, turn, scale};
   }
   return rest;
 }
@@ -119,24 +141,47 @@ function uprightOf(rest) {
 
 /** Reads the pose a skinned mesh is in now, as plain data that can be kept as JSON. */
 export function capturePose(mesh, {root = null, map} = {}) {
-  const rest = restOf(mesh.skeleton, mapBones(mesh.skeleton, map)), upright = uprightOf(rest);
+  const rest = restOf(bindOf([mesh], map), mapBones(mesh.skeleton, map)), upright = uprightOf(rest);
   if (!upright) return null;
   (root || mesh).updateWorldMatrix(true, true);
   const room = root ? root.getWorldQuaternion(new Quaternion()).invert() : new Quaternion(), back = upright.clone().invert(), pose = {}, r = a => a.map(v => +v.toFixed(4));
   for (const [k, {bone, at, turn}] of Object.entries(rest)) {
+    if (!BONES.includes(k)) continue;
     bone.updateWorldMatrix(true, false);
     pose[k] = {at: r(at.applyQuaternion(upright).toArray()), turn: r(room.clone().multiply(bone.getWorldQuaternion(new Quaternion())).multiply(turn.invert()).multiply(back).toArray())};
   }
   return pose;
 }
 
-/** Puts a pose on one SkinnedMesh. Returns {ok, applied, missing}; when ok is false nothing was touched. */
-export function retargetPose(mesh, {pose = BOW, map, root = null} = {}) {
-  const none = {ok: false, applied: [], missing: Object.keys(pose)};
-  if (!mesh?.isSkinnedMesh || !mesh.skeleton) return none;
-  const rest = restOf(mesh.skeleton, mapBones(mesh.skeleton, map)), upright = uprightOf(rest);
-  const keys = BONES.filter(k => rest[k] && pose[k]);
-  if (!upright || !keys.length) return none;
+/** Splits a turn in two: first a roll about axis, then a swing that carries the axis where it goes. q = swing * roll */
+function swingTwist(q, axis) {
+  const s = q.w < 0 ? -1 : 1, d = s * (q.x * axis.x + q.y * axis.y + q.z * axis.z), roll = new Quaternion(axis.x * d, axis.y * d, axis.z * d, s * q.w);
+  if (roll.lengthSq() < 1e-8) roll.identity(); else roll.normalize();   // swung right over: any roll will do
+  return {roll, swing: q.clone().multiply(roll.clone().invert())};
+}
+
+/** lShldrBend -> lShldrTwist, the joint below it that carries the limb's roll. */
+function twistBelow(bone) {
+  const {side, key} = readName(nameOf(bone));
+  return key.endsWith('bend') && bone.children.find(c => { const n = c.isBone && readName(nameOf(c)); return n && n.side === side && n.key === key.replace(/bend$/, 'twist'); }) || null;
+}
+
+/** With more than three spine joints, each takes an even step along the pose's curve, so none is left stiff beside a kink. */
+function spineCurve(rest, pose) {
+  const joints = Object.keys(rest).filter(k => k.startsWith('spine')).sort((a, b) => depth(rest[a].bone) - depth(rest[b].bone)), key = ['spine', 'spine1', 'spine2'].map(k => pose[k]);
+  if (joints.length < 4 || key.includes(undefined)) return {};
+  return Object.fromEntries(joints.map((k, i) => { const t = 2 * i / (joints.length - 1), a = Math.min(1, Math.floor(t)); return [k, {turn: new Quaternion(...key[a].turn).slerp(new Quaternion(...key[a + 1].turn), t - a).toArray()}]; }));
+}
+
+/** Finds the bones of meshes that share a skeleton, or part of one, and which way up they were bound. */
+function readRig(meshes, map) {
+  const bind = bindOf(meshes, map), found = mapBones({bones: [...new Set(meshes.flatMap(m => m.skeleton.bones))]}, map), rest = restOf(bind, found);
+  return {meshes, bind, found, rest, upright: uprightOf(rest)};
+}
+
+function poseRig({bind, rest, upright}, {pose, root}) {
+  const target = {...pose, ...spineCurve(rest, pose)}, keys = Object.keys(rest).filter(k => target[k]);
+  if (!upright || !keys.length) return [];
   const room = root ? root.getWorldQuaternion(new Quaternion()) : new Quaternion(), align = {};
   const alignOf = k => {
     if (align[k]) return align[k];
@@ -148,28 +193,79 @@ export function retargetPose(mesh, {pose = BOW, map, root = null} = {}) {
     }
     return align[k] = q;
   };
+  const turnOf = b => { const q = new Quaternion(); bind.get(b).decompose(new Vector3(), q, new Vector3()); return q; };
+  const now = b => { b.updateWorldMatrix(true, false); return b.getWorldQuaternion(new Quaternion()); };
+  const set = (bone, q) => { if (bone.parent) q.premultiply(now(bone.parent).invert()); bone.quaternion.copy(q.normalize()); bone.updateMatrix(); };
+  const mapped = new Set(keys.map(k => rest[k].bone));
   for (const k of keys.sort((a, b) => depth(rest[a].bone) - depth(rest[b].bone))) {   // parents first
-    const {bone, turn} = rest[k], q = room.clone().multiply(new Quaternion(...pose[k].turn).normalize()).multiply(alignOf(k)).multiply(upright).multiply(turn);
-    if (bone.parent) { bone.parent.updateWorldMatrix(true, false); q.premultiply(bone.parent.getWorldQuaternion(new Quaternion()).invert()); }
-    bone.quaternion.copy(q.normalize());
-    bone.updateMatrix();
+    const {bone, at, turn} = rest[k], q = room.clone().multiply(new Quaternion(...target[k].turn).normalize()).multiply(alignOf(k)).multiply(upright).multiply(turn);
+    const twist = twistBelow(bone), axis = bind.has(twist) && !mapped.has(twist) && new Vector3().setFromMatrixPosition(bind.get(twist)).sub(at).applyQuaternion(turn.clone().invert());
+    if (!axis || !(axis.lengthSq() > 0)) { set(bone, q); continue; }
+    // where the bone would be if it only went along with what it hangs from, and what the pose asks on top of that
+    let above = bone.parent; while (above && !bind.has(above)) above = above.parent;
+    const along = above ? now(above).multiply(turnOf(above).invert()).multiply(turn) : room.clone().multiply(upright).multiply(turn);
+    const {swing, roll} = swingTwist(along.clone().invert().multiply(q), axis.normalize());
+    set(bone, along.multiply(swing).multiply(new Quaternion().slerp(roll, BEND_SHARE)));
+    set(twist, q.multiply(turn.clone().invert()).multiply(turnOf(twist)));   // the full turn; over its Bend joint that is the rest of the roll
   }
-  return {ok: true, applied: keys, missing: Object.keys(pose).filter(k => !keys.includes(k))};
+  return keys;
+}
+
+/** What was made of the rigs, as plain data: names, matrices and turns, nothing of where the file came from. */
+function explain(rigs, applied, {pose, root}) {
+  const r = a => a.map(v => +v.toFixed(5)), tidy = o => o ? nameOf(o).split(/[\\/|]/).pop().slice(0, 80) : null, meshes = rigs.flatMap(g => g.meshes), skeletons = [...new Set(meshes.map(m => m.skeleton))];
+  const joint = (bone, scale) => ({bone: tidy(bone), parent: tidy(bone.parent), restScale: scale ? r(scale.toArray()) : null, local: r(bone.quaternion.toArray())});
+  return {
+    ok: applied.size > 0, missing: BONES.filter(k => pose[k] && !applied.has(k)), room: r((root ? root.getWorldQuaternion(new Quaternion()) : new Quaternion()).toArray()),
+    meshes: meshes.map(m => {
+      const pos = new Vector3(), quat = new Quaternion(), scale = new Vector3(); m.bindMatrix.decompose(pos, quat, scale);
+      return {name: tidy(m), rig: rigs.findIndex(g => g.meshes.includes(m)), skeleton: skeletons.indexOf(m.skeleton), sharesSkeleton: meshes.some(o => o !== m && o.skeleton === m.skeleton), joints: m.skeleton.bones.length, bindMatrix: {pos: r(pos.toArray()), quat: r(quat.toArray()), scale: r(scale.toArray())}};
+    }),
+    rigs: rigs.map(({bind, found, rest, upright}) => ({
+      upright: upright && r(upright.toArray()),
+      bones: Object.fromEntries(Object.entries(found).flatMap(([k, b]) => {
+        const t = twistBelow(b), size = t && bind.has(t) && new Vector3().setFromMatrixScale(bind.get(t));
+        return [[k, joint(b, rest[k]?.scale)], ...t ? [[k + 'Twist', joint(t, size)]] : []];
+      })),
+    })),
+  };
+}
+
+function poseMeshes(groups, {pose = BOW, map, root = null, debug = false}) {
+  const rigs = groups.map(g => readRig(g, map)).sort((a, b) => Object.keys(b.rest).length - Object.keys(a.rest).length), applied = new Set(), lead = rigs[0];
+  for (const g of rigs) {
+    // hair on a copy of the spine has no left or right of its own; it was bound the way the body was
+    if (!g.upright && lead.upright && g.rest.hips && lead.rest.hips) g.upright = lead.upright.clone().multiply(lead.rest.hips.turn).multiply(g.rest.hips.turn.clone().invert());
+    for (const k of poseRig(g, {pose, root})) applied.add(k);
+  }
+  const out = {ok: applied.size > 0, applied: [...applied], missing: Object.keys(pose).filter(k => !applied.has(k))};
+  if (debug) out.debug = explain(rigs, applied, {pose, root});
+  return out;
+}
+
+/** Puts a pose on one SkinnedMesh. Returns {ok, applied, missing}, and debug when asked; when ok is false nothing was touched. */
+export function retargetPose(mesh, opts = {}) {
+  return poseMeshes(mesh?.isSkinnedMesh && mesh.skeleton ? [[mesh]] : [], opts);
 }
 
 /** Puts a pose on everything skinned under root (body, hair, clothes), facing root's +Z. Same options and result as retargetPose. */
 export function poseFigure(root, opts = {}) {
-  const pose = opts.pose || BOW, sets = new Map(), applied = new Set();
+  let groups = [];   // meshes that have bones in common are one rig, and each bone is turned once
   root.updateWorldMatrix(true, true);
-  root.traverse(o => { if (o.isSkinnedMesh && o.skeleton && !sets.has(o.skeleton)) sets.set(o.skeleton, {o, n: Object.keys(mapBones(o.skeleton, opts.map)).length}); });
-  // the fullest skeleton goes last: where several share bones, it has the last word
-  for (const {o} of [...sets.values()].sort((a, b) => a.n - b.n)) for (const k of retargetPose(o, {...opts, pose, root}).applied) applied.add(k);
+  root.traverse(o => {
+    if (!o.isSkinnedMesh || !o.skeleton) return;
+    const bones = new Set(o.skeleton.bones), near = g => g.some(m => m.skeleton === o.skeleton || m.skeleton.bones.some(b => b && bones.has(b)));
+    groups = [...groups.filter(g => !near(g)), [...groups.filter(near).flat(), o]];
+  });
+  const out = poseMeshes(groups, {...opts, root});
   root.updateMatrixWorld(true);
-  return {ok: applied.size > 0, applied: [...applied], missing: Object.keys(pose).filter(k => !applied.has(k))};
+  return out;
 }
 
 /* The bow in assets/models/bow.glb, read with capturePose. It is kept here so that the pose survives when that file is replaced.
-   at: joint at rest, in metres. turn: how far the bone is turned from rest, as a quaternion in the room. */
+   at: joint at rest, in metres. turn: how far the bone is turned from rest, as a quaternion in the room.
+   The arms are rolled about their own length from what the file has. There the forearm is wrung 146 degrees at the elbow and 156 back at
+   the wrist, which cannot be seen on wooden segments but wrings skin shut. Every joint is still in the same place. */
 export const BOW = {
   hips: {at: [0, 0.94, 0], turn: [0.515, 0, 0, 0.8572]},
   leftUpperLeg: {at: [0.092, 0.9, 0], turn: [-0.5817, 0.1005, 0.1073, 0.8]},
@@ -184,10 +280,10 @@ export const BOW = {
   rightShoulder: {at: [-0.05, 1.41, 0], turn: [0.7716, 0, 0, 0.6361]},
   rightToe: {at: [-0.118, 0.03, 0.1], turn: [0.9985, -0.0012, 0.0498, 0.0248]},
   head: {at: [0, 1.53, 0.005], turn: [0.7071, 0, 0, 0.7071]},
-  leftUpperArm: {at: [0.185, 1.395, -0.005], turn: [0.1142, -0.7497, 0.2411, 0.6056]},
-  rightUpperArm: {at: [-0.185, 1.395, -0.005], turn: [0.1173, 0.76, -0.2528, 0.5871]},
-  leftLowerArm: {at: [0.235, 1.12, -0.015], turn: [0.0607, -0.2587, 0.873, -0.4089]},
-  rightLowerArm: {at: [-0.235, 1.12, -0.015], turn: [-0.034, -0.2204, 0.8974, 0.3807]},
+  leftUpperArm: {at: [0.185, 1.395, -0.005], turn: [-0.0872, -0.3751, 0.2088, 0.8989]},
+  rightUpperArm: {at: [-0.185, 1.395, -0.005], turn: [-0.0888, 0.3943, -0.2192, 0.8881]},
+  leftLowerArm: {at: [0.235, 1.12, -0.015], turn: [0.7702, 0.5092, -0.1648, -0.3469]},
+  rightLowerArm: {at: [-0.235, 1.12, -0.015], turn: [-0.8033, 0.4871, -0.1533, 0.3065]},
   leftHand: {at: [0.262, 0.875, 0.02], turn: [0.6731, 0.7263, -0.0991, -0.098]},
   rightHand: {at: [-0.262, 0.875, 0.02], turn: [-0.6731, 0.7263, -0.0991, 0.098]},
   spine2: {at: [0, 1.28, 0], turn: [0.7716, 0, 0, 0.6361]},
