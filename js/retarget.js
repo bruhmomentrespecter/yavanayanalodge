@@ -4,6 +4,7 @@
      const {ok, applied, missing} = poseFigure(gltf.scene);              // the mannequin's bow
      poseFigure(gltf.scene, {map: {leftHand: 'Paw_07'}});                // name a bone the matcher cannot guess
      const pose = capturePose(otherMesh); poseFigure(gltf.scene, {pose}); // any other pose
+     poseFigure(gltf.scene, {pose: tunePose(BOW, {knee: -20})});         // the bow with straighter knees
      poseFigure(gltf.scene, {debug: true}).debug                         // the rig as it was understood, as plain data
 
    Everything is worked out from the bind pose (the skeleton's inverse bind matrices), so it does not matter whether the file
@@ -365,6 +366,33 @@ export function poseFigure(root, opts = {}) {
   });
   const out = poseMeshes(groups, {...opts, root});
   root.updateMatrixWorld(true);
+  return out;
+}
+
+/** A pose with some joints bent more or less, in degrees; 0 leaves it as it was. The pose handed in is not changed.
+    hips: pelvis and all above it lean forward, the legs stay. thigh: the whole leg lifts towards the chest. spread: the whole leg goes
+    outwards. knee: heel towards the thigh. spine: curls forward, shared evenly by the spine joints. */
+export function tunePose(pose, {hips = 0, thigh = 0, spread = 0, knee = 0, spine = 0} = {}) {
+  const out = structuredClone(pose), rad = Math.PI / 180, X = new Vector3(1, 0, 0);
+  const turn = (keys, axis, deg) => {
+    if (!deg) return;
+    const by = new Quaternion().setFromAxisAngle(axis, deg * rad);
+    for (const k of keys) if (out[k]) out[k].turn = by.clone().multiply(new Quaternion(...out[k].turn).normalize()).toArray().map(v => +v.toFixed(5));
+  };
+  // which way a bone points in the room, and the hinge that swings one way towards another
+  const way = (a, b) => pose[a] && pose[b] ? new Vector3(...pose[b].at).sub(new Vector3(...pose[a].at)).applyQuaternion(new Quaternion(...pose[a].turn)).normalize() : null;
+  const hinge = (from, to) => { const v = from && to ? new Vector3().crossVectors(from, to) : new Vector3(); return v.length() > .05 ? v.normalize() : null; };
+  for (const side of ['left', 'right']) {
+    const leg = ['UpperLeg', 'LowerLeg', 'Foot', 'Toe'].map(k => side + k), upper = way(leg[0], leg[1]), lower = way(leg[1], leg[2]);
+    turn(leg.slice(1), hinge(upper, lower) || X, knee);
+    const outwards = hinge(upper, new Vector3(side === 'left' ? 1 : -1, 0, 0));
+    if (outwards) turn(leg, outwards, spread);
+    turn(leg, X, -thigh);
+  }
+  const over = ['neck', 'head', ...['left', 'right'].flatMap(s => ['Shoulder', 'UpperArm', 'LowerArm', 'Hand'].map(k => s + k))];
+  ['spine', 'spine1', 'spine2'].forEach((k, i) => turn([k], X, spine * (i + 1) / 3 + hips));
+  turn(over, X, spine + hips);
+  turn(['hips'], X, hips);
   return out;
 }
 
