@@ -10,10 +10,10 @@
    Everything is worked out from the bind pose (the skeleton's inverse bind matrices), so it does not matter whether the file
    was exported standing, in a T pose or part way through a clip. A bone the figure lacks is skipped and its neighbours still
    land where they should, because each bone is given its direction in the room, not relative to its parent. Only rotations are
-   written: proportions stay the figure's own, and the caller sets it down on the floor.
+   written, and the weights of corrective shapes the file itself ties to its bones (jcmDrivers, see driveMorphs): proportions stay the figure's own, and the caller sets it down on the floor.
 
    It works on objects already in memory. It loads nothing, sends nothing and keeps nothing. */
-import {Matrix4, Quaternion, Vector3} from 'three';
+import {Euler, Matrix4, PropertyBinding, Quaternion, Vector3} from 'three';
 
 const BEND_SHARE = .25;   // of a limb's roll, how much its Bend joint takes; the Twist joint below it takes the rest
 
@@ -296,9 +296,62 @@ function poseRig({bind, rest, twists, pivots, upright}, {pose, root}) {
   return keys;
 }
 
+/** The rules in an object's extras under jcmDrivers, as an array: they may be stored as a list, an object of rules or JSON text. */
+export function jcmRules(extras) {
+  let v = extras?.jcmDrivers;
+  try { for (let i = 0; i < 2 && typeof v === 'string'; i++) v = JSON.parse(v); } catch { return []; }
+  const list = Array.isArray(v) ? v : v && typeof v === 'object' ? (v.morph !== undefined ? [v] : Object.values(v).flat()) : [];
+  return list.filter(r => r && typeof r === 'object' && r.morph !== undefined);
+}
+
+/** What a rule makes of a bone's turn from rest: the angle on one axis, carried from in0..in1 to out0..out1. NaN if the rule is unusable. */
+function ruleWeight(rule, delta) {
+  const val = new Euler().setFromQuaternion(delta, 'XYZ')[String(rule.axis).toLowerCase()] * (rule.scale ?? 1), {in0, in1, out0 = 0, out1 = 1} = rule;
+  const t = in1 === in0 ? +(val >= in0) : Math.min(1, Math.max(0, (val - in0) / (in1 - in0)));
+  return Math.min(rule.max ?? 1, Math.max(rule.min ?? 0, out0 + t * (out1 - out0)));
+}
+
+/** Sets the corrective shapes that the figure's own jcmDrivers tie to its bones, from the pose it is in now.
+    GLTFLoader makes one mesh per material and puts extras on the mesh, its geometry or the group above, so for each mesh the
+    nearest rule for a shape counts: geometry, mesh, what it hangs from, then anywhere else in the figure. If one place has several
+    rules for a shape, the strongest is used. Returns {weights: {shape: weight}, driven: mesh -> how many, skipped: [{morph, bone, why}]}. */
+function driveMorphs(rigs, root) {
+  const weights = {}, driven = new Map(), skipped = new Map(), everywhere = [], cache = new Map(), all = rigs.flatMap(g => g.meshes);
+  const rulesOf = data => { if (!cache.has(data)) cache.set(data, jcmRules(data)); return cache.get(data); };
+  const skip = (rule, why) => skipped.set(rule.morph + '|' + rule.bone, {morph: rule.morph, bone: rule.bone, why});
+  root?.traverse(o => { for (const d of [o.geometry?.userData, o.userData]) if (d && rulesOf(d).length) everywhere.push(rulesOf(d)); });
+  const clean = PropertyBinding.sanitizeNodeName, named = (bones, name) => bones.find(b => b && (nameOf(b) === name || b.name === name)) || bones.find(b => b && b.name === clean(name));
+  for (const {meshes, bind} of rigs) for (const mesh of meshes) {
+    const near = [rulesOf(mesh.geometry.userData)];
+    for (let o = mesh; o; o = o.parent) near.push(rulesOf(o.userData));
+    const sources = [...near, ...everywhere], names = mesh.morphTargetDictionary || {};
+    for (const l of sources) for (const r of l) if (!all.some(m => m.morphTargetDictionary?.[r.morph] !== undefined)) skip(r, 'no such shape');
+    for (const [morph, idx] of Object.entries(names)) {
+      const rules = sources.map(l => l.filter(r => String(r.morph) === morph)).find(l => l.length);
+      if (!rules) continue;
+      driven.set(mesh, (driven.get(mesh) || 0) + 1);
+      let best = 0;
+      for (const rule of rules) {
+        const name = String(rule.bone), bone = named(mesh.skeleton.bones, name) || named(meshes.flatMap(m => m.skeleton.bones), name) || named(all.flatMap(m => m.skeleton.bones), name);
+        if (!bone) { skip(rule, 'no such bone'); continue; }
+        const home = bind.has(bone) ? bind : rigs.find(g => g.bind.has(bone))?.bind, own = home?.get(bone), over = home?.get(bone.parent), rest = new Quaternion();
+        (own && over ? over.clone().invert().multiply(own) : madeOn(bone)).decompose(new Vector3(), rest, new Vector3());
+        const delta = rest.invert().multiply(bone.quaternion);
+        if (delta.w < 0) delta.set(-delta.x, -delta.y, -delta.z, -delta.w);
+        const w = ruleWeight(rule, delta);
+        if (!Number.isFinite(w)) { skip(rule, 'rule cannot be read'); continue; }
+        if (Math.abs(w) > Math.abs(best)) best = w;
+      }
+      mesh.morphTargetInfluences[idx] = best;
+      if (!(Math.abs(weights[morph]) > Math.abs(best))) weights[morph] = best;
+    }
+  }
+  return {weights, driven, skipped: [...skipped.values()]};
+}
+
 /** What was made of the rigs, as plain data: names, matrices and turns, nothing of where the file came from. */
-function explain(rigs, applied, {pose, root}) {
-  const r = a => a.map(v => +v.toFixed(5)), tidy = o => o ? nameOf(o).split(/[\\/|]/).pop().slice(0, 80) : null, meshes = rigs.flatMap(g => g.meshes), skeletons = [...new Set(meshes.map(m => m.skeleton))];
+function explain(rigs, applied, {pose, root, jcm}) {
+  const r = a => a.map(v => +v.toFixed(5)), plain = s => String(s).split(/[\\/|]/).pop().slice(0, 80), tidy = o => o ? plain(nameOf(o)) : null, meshes = rigs.flatMap(g => g.meshes), skeletons = [...new Set(meshes.map(m => m.skeleton))];
   // local is the bone's whole turn on its parent, how it was made included; restLocal is that part, and moved what the pose added, in degrees
   const joint = (bone, scale, bind) => {
     const own = bind.get(bone), over = bind.get(bone.parent), rest = own && over ? new Quaternion() : null;
@@ -309,8 +362,11 @@ function explain(rigs, applied, {pose, root}) {
     ok: applied.size > 0, missing: BONES.filter(k => pose[k] && !applied.has(k)), room: r((root ? root.getWorldQuaternion(new Quaternion()) : new Quaternion()).toArray()),
     meshes: meshes.map(m => {
       const pos = new Vector3(), quat = new Quaternion(), scale = new Vector3(); m.bindMatrix.decompose(pos, quat, scale);
-      return {name: tidy(m), rig: rigs.findIndex(g => g.meshes.includes(m)), skeleton: skeletons.indexOf(m.skeleton), sharesSkeleton: meshes.some(o => o !== m && o.skeleton === m.skeleton), joints: m.skeleton.bones.length, activeMorphs: (m.morphTargetInfluences || []).filter(Boolean).length, bindMatrix: {pos: r(pos.toArray()), quat: r(quat.toArray()), scale: r(scale.toArray())}};
+      return {name: tidy(m), rig: rigs.findIndex(g => g.meshes.includes(m)), skeleton: skeletons.indexOf(m.skeleton), sharesSkeleton: meshes.some(o => o !== m && o.skeleton === m.skeleton), joints: m.skeleton.bones.length, activeMorphs: jcm.driven.get(m) || 0, bindMatrix: {pos: r(pos.toArray()), quat: r(quat.toArray()), scale: r(scale.toArray())}};
     }),
+    // the corrective shapes tied to bones, with what each stands at now; jcmSkipped: rules that could not be used, and why
+    jcmWeights: Object.fromEntries(Object.entries(jcm.weights).sort(([a], [b]) => a.localeCompare(b)).map(([k, w]) => [plain(k), +w.toFixed(3)])),
+    jcmSkipped: jcm.skipped.map(s => ({morph: plain(s.morph), bone: plain(s.bone), why: s.why})),
     rigs: rigs.map(({bind, found, rest, twists, pivots, upright}) => ({
       upright: upright && r(upright.toArray()),
       // from each bone up to the hips; a limb's lower bones should pass through its upper ones
@@ -345,8 +401,8 @@ function poseMeshes(groups, {pose = BOW, map, root = null, debug = false}) {
     if (!g.upright && lead.upright && g.rest.hips && lead.rest.hips) g.upright = lead.upright.clone().multiply(lead.rest.hips.turn).multiply(g.rest.hips.turn.clone().invert());
     for (const k of poseRig(g, {pose, root})) applied.add(k);
   }
-  const out = {ok: applied.size > 0, applied: [...applied], missing: Object.keys(pose).filter(k => !applied.has(k))};
-  if (debug) out.debug = explain(rigs, applied, {pose, root});
+  const jcm = driveMorphs(rigs, root), out = {ok: applied.size > 0, applied: [...applied], missing: Object.keys(pose).filter(k => !applied.has(k))};
+  if (debug) out.debug = explain(rigs, applied, {pose, root, jcm});
   return out;
 }
 

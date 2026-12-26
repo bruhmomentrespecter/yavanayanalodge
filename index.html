@@ -1353,7 +1353,8 @@ async function realThings(){
      be made out, stays as it was made. A model picked with the button may load nothing but itself: links inside it are refused.
      Heavy files are read piece by piece and only what is drawn is taken: spare UV layers, unused images, clear shells and
      every clip not called idle stay on disk, and textures are shrunk one at a time to fit a memory budget. Shape keys the file has
-     switched on are read one by one and worked into the mesh, so the figure keeps its shape; the keys themselves are not kept. */
+     switched on are read one by one and worked into the mesh, so the figure keeps its shape; the keys themselves are not kept,
+     except those the file ties to its bones (jcmDrivers in its extras), which js/retarget.js sets again with every pose. */
   const LIMIT=MOBILE?{tris:500000,tex:100e6,px:1024}:{tris:3000000,tex:320e6,px:2048};
   const plainError=m=>Object.assign(new Error(m),{plain:true});
   async function slim(file,say){
@@ -1363,13 +1364,21 @@ async function realThings(){
     if((J.buffers||[]).some(b=>b.uri))throw plainError('That model keeps its data in other files. Export a single .glb');if(ext.includes('KHR_texture_basisu'))throw plainError('KTX2 textures are not supported. Use PNG, JPEG or WebP');
     const mats=J.materials||[],hidden=mats.map(m=>{const p=m.pbrMetallicRoughness||{},a=p.baseColorFactor?.[3]??1;return m.alphaMode==='BLEND'&&a<=.01||m.alphaMode==='MASK'&&a<(m.alphaCutoff??.5)||(m.extensions?.KHR_materials_transmission?.transmissionFactor||0)>.5});
     // a mesh used by several nodes, each with shape keys of its own, becomes a mesh for each
-    const uses=k=>J.nodes.filter(n=>n.mesh===k).length;for(const n of J.nodes||[])if(n.weights&&n.mesh!==undefined){const m=J.meshes[n.mesh],own={...m,weights:n.weights};if(uses(n.mesh)>1){own.primitives=structuredClone(m.primitives);n.mesh=J.meshes.push(own)-1}else J.meshes[n.mesh]=own}
+    const uses=k=>J.nodes.filter(n=>n.mesh===k).length;for(const n of J.nodes||[])if(n.weights&&n.mesh!==undefined){const m=J.meshes[n.mesh],own={...m,weights:n.weights,...m.extras&&{extras:structuredClone(m.extras)}};if(uses(n.mesh)>1){own.primitives=structuredClone(m.primitives);n.mesh=J.meshes.push(own)-1}else J.meshes[n.mesh]=own}
     const live=new Set(),walk=i=>{const n=J.nodes[i];if(n.mesh!==undefined)live.add(n.mesh);(n.children||[]).forEach(walk)};(J.scenes?.[J.scene||0]?.nodes||[]).forEach(walk);
+    // names of the shape keys that a rule somewhere in the file ties to a bone. Extras of the whole file are moved to the scene, where they can be found
+    const driven=new Set();if(JSON.stringify([J.extras,J.asset?.extras,J.scenes,J.nodes,(J.meshes||[]).map(m=>[m.extras,m.primitives.map(p=>p.extras)])]).includes('jcmDrivers')){const {jcmRules}=await import('./js/retarget.js'),S=J.scenes?.[J.scene||0];
+      for(const e of [J.extras,J.asset?.extras])if(S&&jcmRules(e).length&&!jcmRules(S.extras).length)S.extras={...S.extras,jcmDrivers:e.jcmDrivers};
+      for(const o of [S,...J.nodes,...(J.meshes||[]).flatMap(m=>[m,...m.primitives])])for(const r of jcmRules(o?.extras))driven.add(String(r.morph))}
     const shapes=[];let keysOn=0;   // shapes[mesh][part]: the shape keys switched on there, as [weight, places, normals]
     let tris=0,keys=0;const used=new Set(),acc=new Set();
-    (J.meshes||[]).forEach((m,mi)=>{const on=(m.weights||[]).map((w,k)=>[w,k]).filter(q=>q[0]);delete m.weights;if(m.extras)delete m.extras.targetNames;const keep=m.primitives.filter(p=>live.has(mi)&&!hidden[p.material]&&(p.mode??4)>=4);if(keep.length)keysOn+=on.filter(q=>keep.some(p=>p.targets?.[q[1]])).length;else keep.push({attributes:{},mode:0});m.primitives=keep;
+    (J.meshes||[]).forEach((m,mi)=>{const names=m.extras?.targetNames??m.primitives[0]?.extras?.targetNames,held=Array.from({length:Math.max(0,...m.primitives.map(p=>p.targets?.length||0))},(_,k)=>k).filter(k=>driven.has(String(names?.[k]??k)));
+      const on=(m.weights||[]).map((w,k)=>[w,k]).filter(q=>q[0]&&!held.includes(q[1]));delete m.weights;if(m.extras)delete m.extras.targetNames;if(held.length)m.extras={...m.extras,targetNames:held.map(k=>String(names?.[k]??k))};const keep=m.primitives.filter(p=>live.has(mi)&&!hidden[p.material]&&(p.mode??4)>=4);if(keep.length)keysOn+=on.filter(q=>keep.some(p=>p.targets?.[q[1]])).length;else keep.push({attributes:{},mode:0});m.primitives=keep;
       shapes[mi]=keep.map(p=>on.flatMap(([w,k])=>{const t=p.targets?.[k],a=n=>t[n]===undefined?null:structuredClone(J.accessors[t[n]]);return t?[[w,a('POSITION'),a('NORMAL'),k]]:[]}));
-      for(const p of keep){keys=Math.max(keys,p.targets?.length||0);delete p.targets;const mt=mats[p.material],uv=new Set();if(mt){used.add(p.material);for(const t of [mt.pbrMetallicRoughness?.baseColorTexture,mt.pbrMetallicRoughness?.metallicRoughnessTexture,mt.normalTexture,mt.occlusionTexture,mt.emissiveTexture])if(t)uv.add('TEXCOORD_'+(t.extensions?.KHR_texture_transform?.texCoord??t.texCoord??0))}
+      for(const p of keep){const l=p.targets?held.map(k=>p.targets[k]||{}):[];keys=Math.max(keys,(p.targets?.length||0)-l.length);delete p.targets;
+        if(l.length){const K=['POSITION','NORMAL'].filter(n=>l.some(t=>t[n]!==undefined)),none=()=>J.accessors.push({componentType:5126,type:'VEC3',count:J.accessors[p.attributes.POSITION].count})-1;   // a key that lacks a list the others have gets one of zeros
+          if(K.length)p.targets=l.map(t=>Object.fromEntries(K.map(n=>{const k=t[n]??none();acc.add(k);return [n,k]})))}
+        const mt=mats[p.material],uv=new Set();if(mt){used.add(p.material);for(const t of [mt.pbrMetallicRoughness?.baseColorTexture,mt.pbrMetallicRoughness?.metallicRoughnessTexture,mt.normalTexture,mt.occlusionTexture,mt.emissiveTexture])if(t)uv.add('TEXCOORD_'+(t.extensions?.KHR_texture_transform?.texCoord??t.texCoord??0))}
         const D=p.extensions?.KHR_draco_mesh_compression;for(const k of Object.keys(p.attributes))if(/^(TEXCOORD_|TANGENT|JOINTS_[1-9]|WEIGHTS_[1-9]|COLOR_[1-9]|_)/.test(k)&&!uv.has(k)){delete p.attributes[k];if(D)delete D.attributes[k]}else acc.add(p.attributes[k]);
         if(p.indices!==undefined)acc.add(p.indices);const c=J.accessors[p.indices??p.attributes.POSITION]?.count||0;tris+=(p.mode??4)===4?c/3:c}});
     for(const n of J.nodes||[])delete n.weights;(J.skins||[]).forEach(k=>k.inverseBindMatrices!==undefined&&acc.add(k.inverseBindMatrices));
@@ -1415,7 +1424,7 @@ async function realThings(){
           for(const q of use){say(`Shaping ${++n}`);const d=await read(q[k],meshopt),w=q[0];for(let i=0;i<v.length;i++)v[i]+=w*d[i]}
           if(name==='normal')for(let i=0;i<v.length;i+=3){const L=Math.hypot(v[i],v[i+1],v[i+2])||1;v[i]/=L;v[i+1]/=L;v[i+2]/=L}
           const to=new THREE.BufferAttribute(v,3);same.set(id,to);return to};
-        const place=await part('position',1),normal=await part('normal',2),geo=new THREE.BufferGeometry();geo.setIndex(old.index);for(const k in old.attributes)geo.setAttribute(k,old.attributes[k]);geo.setAttribute('position',place);if(normal)geo.setAttribute('normal',normal);
+        const place=await part('position',1),normal=await part('normal',2),geo=new THREE.BufferGeometry();geo.setIndex(old.index);for(const k in old.attributes)geo.setAttribute(k,old.attributes[k]);geo.setAttribute('position',place);if(normal)geo.setAttribute('normal',normal);Object.assign(geo.morphAttributes,old.morphAttributes);geo.morphTargetsRelative=old.morphTargetsRelative;geo.userData=old.userData;
         for(const q of old.groups)geo.addGroup(q.start,q.count,q.materialIndex);geo.computeBoundingBox();geo.computeBoundingSphere();o.geometry=geo;if(o.isSkinnedMesh)o.boundingBox=o.boundingSphere=null;}
       return did.size};
     return {buf,ext,plugin,bake,info:{tris,keys,keysOn,textures:pics.size,px,mb:+(at/1e6).toFixed(1),of:+(file.size/1e6).toFixed(1)}}}
