@@ -56,20 +56,39 @@ function readName(name) {
 const depth = b => { let n = 0; for (let p = b.parent; p; p = p.parent) n++; return n; };
 const within = (b, top) => { for (let p = b?.parent; p; p = p.parent) if (p === top) return true; return false; };
 
+/** On some rigs a spine bone is a leaf that only holds skin, and the column runs through its parent: 'chestUpper' hangs from
+    'chestUpper.Aux', which also carries the neck and arms. Such a bone is swapped for the parent, so skin and all above it turn together. */
+function carriers(spine, found) {
+  const legs = [found.hips, found.leftUpperLeg, found.rightUpperLeg], above = [found.neck, found.head, found.leftUpperArm, found.rightUpperArm];
+  const taken = new Set([...spine, ...Object.values(found)]), out = [...spine];
+  spine.forEach((b, i) => {
+    const p = b.parent;
+    if (!p || p.isScene || taken.has(p) || legs.some(o => o && (o === p || within(o, p)))) return;
+    const isAux = readName(nameOf(p)).key === readName(nameOf(b)).key + 'aux', holds = o => o && o !== b && within(o, p);
+    const leaf = ![...above, ...spine].some(o => within(o, b));
+    if (isAux || (leaf && [...above, ...spine].some(holds))) { taken.add(p); out[i] = p; }
+  });
+  return out;
+}
+
 /** Finds the bones of a skeleton by name: {hips: Bone, leftUpperArm: Bone, ...}. Bones it does not have are simply absent. */
 export function mapBones(skeleton, map = {}) {
-  const found = {}, spine = [], all = skeleton.bones.filter(Boolean).map(b => ({b, d: depth(b)})).sort((p, q) => p.d - q.d).map(o => o.b);
+  const found = {}, shoulders = {left: [], right: []}, all = skeleton.bones.filter(Boolean).map(b => ({b, d: depth(b)})).sort((p, q) => p.d - q.d).map(o => o.b);
+  let spine = [];
   for (const b of all) {
     const {side, key} = readName(nameOf(b));
-    if (side) { const k = SIDED.get(key); if (k) found[side + k] ??= b; }
+    if (side) { const k = SIDED.get(key); if (k) found[side + k] ??= b; if (k === 'Shoulder') shoulders[side].push(b); }
     else if (HIPS.test(key)) found.hips ??= b;
     else if (NECK.test(key)) found.neck ??= b;
     else if (HEAD.test(key)) found.head ??= b;
     else if (SPINE.test(key)) spine.push(b);
   }
+  // a rig can have several collar bones; the one the arm hangs from is the shoulder
+  for (const side in shoulders) { const b = shoulders[side].find(b => within(found[side + 'UpperArm'], b)); if (b) found[side + 'Shoulder'] = b; }
+  spine = carriers(spine, found);
   // Rigify calls the whole column spine, spine.001 ... : the hips are what the legs hang from, the neck is what rises past the arms
   if (!found.hips && spine.length && within(found.leftUpperLeg, spine[0]) && within(found.rightUpperLeg, spine[0])) found.hips = spine.shift();
-  const arm = s => found[s + 'Shoulder'] || found[s + 'UpperArm'], chest = spine.findLast(b => within(arm('left'), b) && within(arm('right'), b));
+  const arm = s => found[s + 'UpperArm'] || found[s + 'Shoulder'], chest = spine.findLast(b => within(arm('left'), b) && within(arm('right'), b));
   if (chest) {
     const over = spine.filter(b => within(b, chest));
     for (const b of over) spine.splice(spine.indexOf(b), 1);
@@ -155,9 +174,10 @@ export function capturePose(mesh, {root = null, map} = {}) {
 
 /** Splits a turn in two: first a roll about axis, then a swing that carries the axis where it goes. q = swing * roll */
 function swingTwist(q, axis) {
-  const s = q.w < 0 ? -1 : 1, d = s * (q.x * axis.x + q.y * axis.y + q.z * axis.z), roll = new Quaternion(axis.x * d, axis.y * d, axis.z * d, s * q.w);
-  if (roll.lengthSq() < 1e-8) roll.identity(); else roll.normalize();   // swung right over: any roll will do
-  return {roll, swing: q.clone().multiply(roll.clone().invert())};
+  const short = q => q.w < 0 ? q.set(-q.x, -q.y, -q.z, -q.w) : q;   // q and -q are the same turn; this one goes the short way round
+  const turn = short(q.clone()), d = turn.x * axis.x + turn.y * axis.y + turn.z * axis.z, roll = new Quaternion(axis.x * d, axis.y * d, axis.z * d, turn.w);
+  if (roll.lengthSq() < 1e-8) roll.identity(); else short(roll.normalize());   // swung right over: any roll will do
+  return {roll, swing: turn.multiply(roll.clone().invert())};
 }
 
 /** lShldrBend -> lShldrTwist, the joint below it that carries the limb's roll. */
@@ -175,7 +195,12 @@ function spineCurve(rest, pose) {
 
 /** Finds the bones of meshes that share a skeleton, or part of one, and which way up they were bound. */
 function readRig(meshes, map) {
-  const bind = bindOf(meshes, map), found = mapBones({bones: [...new Set(meshes.flatMap(m => m.skeleton.bones))]}, map), rest = restOf(bind, found);
+  const bind = bindOf(meshes, map), found = mapBones({bones: [...new Set(meshes.flatMap(m => m.skeleton.bones))]}, map);
+  for (const b of Object.values(found)) {   // a carrier that holds no skin has no bind matrix: its leaf says where it lies
+    const leaf = !bind.has(b) && b.children.find(c => bind.has(c) && SPINE.test(readName(nameOf(c)).key));
+    if (leaf) bind.set(b, bind.get(leaf).clone().multiply(new Matrix4().compose(leaf.position, leaf.quaternion, leaf.scale).invert()));
+  }
+  const rest = restOf(bind, found);
   return {meshes, bind, found, rest, upright: uprightOf(rest)};
 }
 
@@ -214,7 +239,12 @@ function poseRig({bind, rest, upright}, {pose, root}) {
 /** What was made of the rigs, as plain data: names, matrices and turns, nothing of where the file came from. */
 function explain(rigs, applied, {pose, root}) {
   const r = a => a.map(v => +v.toFixed(5)), tidy = o => o ? nameOf(o).split(/[\\/|]/).pop().slice(0, 80) : null, meshes = rigs.flatMap(g => g.meshes), skeletons = [...new Set(meshes.map(m => m.skeleton))];
-  const joint = (bone, scale) => ({bone: tidy(bone), parent: tidy(bone.parent), restScale: scale ? r(scale.toArray()) : null, local: r(bone.quaternion.toArray())});
+  // local is the bone's whole turn on its parent, how it was made included; restLocal is that part, and moved what the pose added, in degrees
+  const joint = (bone, scale, bind) => {
+    const own = bind.get(bone), over = bind.get(bone.parent), rest = own && over ? new Quaternion() : null;
+    if (rest) over.clone().invert().multiply(own).decompose(new Vector3(), rest, new Vector3());
+    return {bone: tidy(bone), parent: tidy(bone.parent), restScale: scale ? r(scale.toArray()) : null, local: r(bone.quaternion.toArray()), restLocal: rest && r(rest.toArray()), moved: rest && +(rest.angleTo(bone.quaternion) * 180 / Math.PI).toFixed(1)};
+  };
   return {
     ok: applied.size > 0, missing: BONES.filter(k => pose[k] && !applied.has(k)), room: r((root ? root.getWorldQuaternion(new Quaternion()) : new Quaternion()).toArray()),
     meshes: meshes.map(m => {
@@ -225,7 +255,7 @@ function explain(rigs, applied, {pose, root}) {
       upright: upright && r(upright.toArray()),
       bones: Object.fromEntries(Object.entries(found).flatMap(([k, b]) => {
         const t = twistBelow(b), size = t && bind.has(t) && new Vector3().setFromMatrixScale(bind.get(t));
-        return [[k, joint(b, rest[k]?.scale)], ...t ? [[k + 'Twist', joint(t, size)]] : []];
+        return [[k, joint(b, rest[k]?.scale, bind)], ...t ? [[k + 'Twist', joint(t, size, bind)]] : []];
       })),
     })),
   };
