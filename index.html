@@ -73,6 +73,11 @@ h1{font:500 clamp(22px,3.4vw,34px)/1.1 "Shippori Mincho",serif;margin:0}
 @media(max-height:430px){.touch #say{bottom:calc(12px + var(--b))}#say p{min-height:0}.touch #hint{bottom:calc(16px + var(--b))}#stick{width:104px;height:104px;bottom:calc(18px + var(--b))}}
 @media(prefers-reduced-motion:reduce){#fade,#hint{transition:none}}
 </style>
+<script>
+// Browsers keep a page for a while after it changes. Compare the kept copy's date with the server's and reload once if it is older.
+{const u=location.href.split('#')[0],date=o=>fetch(u,o).then(r=>Date.parse(r.ok&&r.headers.get('last-modified')));
+Promise.all([date({cache:'force-cache'}),date({method:'HEAD',cache:'no-store'})]).then(([a,b])=>{if(b>a&&sessionStorage.getItem('reloaded-for')!==String(b)){sessionStorage.setItem('reloaded-for',b);location.reload()}}).catch(()=>{})}
+</script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 </head>
 <body>
@@ -1267,7 +1272,7 @@ async function realThings(){
   const plain=o=>{const g=o.geometry.clone().applyMatrix4(o.matrixWorld);for(const k of Object.keys(g.attributes))if(!['position','normal','uv'].includes(k))g.deleteAttribute(k);return g};
   const pines=async()=>{let t=await pics.loadAsync('assets/tex/pines.webp');if(MOBILE)t=fitTex(t,1536);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=ANI;const m=lit(new THREE.MeshStandardMaterial({map:t,roughness:.85}));
     for(const [o,part,i] of PINES){const u=o.geometry.attributes.uv;for(let k=0;k<4;k++)u.setXY(k,(i+k%2)/6,(k<2?1:0)*.5+(part?0:.5));u.needsUpdate=true;o.material=m}done.push('pines')};
-  /* The mannequin is assets/models/figure.glb. Overwrite that file with any .glb to replace it for good, or use the button in the
+  /* The mannequin is assets/models/bow.glb (figure.glb is the same one standing). Overwrite that file with any .glb to replace it for good, or use the button in the
      Rooms panel to try one from your own device (nothing is uploaded). It rests on the floor at its cushion; centimetres and odd
      units are scaled, going by the longest side, so a kneeling or lying figure keeps its size.
      Heavy files are read piece by piece and only what is drawn is taken: shape keys, spare UV layers, unused images, clear shells and
@@ -1329,7 +1334,7 @@ async function realThings(){
     const box=()=>new THREE.Box3().setFromObject(body,true);let b=box();const z=b.getSize(new THREE.Vector3()),h=Math.max(z.x,z.y,z.z);if(!(h>0&&h<1e6))throw plainError('There is nothing to show in that file');if(h<.7||h>2.6){root.scale.setScalar(h>70&&h<260?.01:1.72/h);root.updateMatrixWorld(true);b=box()}
     root.position.set(-(b.min.x+b.max.x)/2,-b.min.y,-(b.min.z+b.max.z)/2);const stand=new THREE.Group();stand.add(root);stand.position.set(FIG[0],FIG[2],FIG[1]);stand.rotation.y=PI;stand.visible=!wasHid;
     if(figure)drop(figure);scene.add(stand);figure={root:stand,mixer,own,info};renderer.shadowMap.needsUpdate=true;if(own)console.info('figure',JSON.stringify(info));return info};
-  const mannequin=async()=>{const q=await fetch('assets/models/figure.glb');if(!q.ok)throw q.status;await setFigure(await q.blob());done.push('figure')};
+  const mannequin=async()=>{const q=await fetch('assets/models/bow.glb',{cache:'no-cache'});if(!q.ok)throw q.status;await setFigure(await q.blob());done.push('figure')};
   const label=$('swap').textContent;$('swap').hidden=false;$('swap').onclick=()=>$('file').click();
   $('file').onchange=async()=>{const f=$('file').files[0];if(!f||$('swap').disabled)return;const say=t=>{$('swap').textContent=t};say('Reading '+f.name);$('swap').disabled=true;busy=true;
     try{await setFigure(f,say,true);say(label);panel(false);place({at:[FIG[0]+1.5,FIG[1]-2.4],to:[FIG[0],FIG[2]+.7,FIG[1]]})}

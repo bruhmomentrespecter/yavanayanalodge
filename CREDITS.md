@@ -30,7 +30,7 @@ Rain sounds, all [CC0](https://creativecommons.org/publicdomain/zero/1.0/) on Op
 
 The garden's tall statue is the Smithsonian's scan of Hiram Powers' *Model of the Greek Slave* (1843), CC0; slimmed and brightened.
 
-The wooden mannequin (`assets/models/figure.glb`) was made for this project; replace that file to swap it.
+The wooden mannequin (`assets/models/bow.glb`, and standing in `figure.glb`) was made for this project; replace `bow.glb` to swap it.
 
 ## Models and sky
 
