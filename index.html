@@ -51,6 +51,9 @@ h1{font:500 clamp(22px,3.4vw,34px)/1.1 "Shippori Mincho",serif;margin:0}
 #stick{position:fixed;left:calc(26px + var(--l));bottom:calc(30px + var(--b));width:124px;height:124px;border-radius:50%;background:#1d151255;border:1.5px solid #f4ead866;touch-action:none;pointer-events:none;display:none}
 #stick i{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px;border-radius:50%;background:#f4ead8a6}
 .touch #stick{display:block}
+#stick button{position:absolute;left:calc(100% + 10px);width:58px;height:58px;border-radius:50%;font-size:13px;font-weight:500;background:#1d1512c0;border:1.5px solid #f4ead866;pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none}
+#zoom{top:-8px}#crouch{bottom:-8px}
+#stick [aria-pressed=true]{background:var(--ink);color:var(--wood)}
 #hint{position:fixed;left:50%;bottom:calc(26px + var(--b));transform:translateX(-50%);padding:9px 16px;font-size:15px;transition:opacity .6s;pointer-events:none;text-align:center;width:max-content;max-width:calc(100vw - 32px)}
 .touch #hint{bottom:calc(172px + var(--b))}
 #lock{position:fixed;right:calc(14px + var(--r));bottom:calc(20px + var(--b));min-height:44px;padding:0 16px}
@@ -94,7 +97,7 @@ Promise.all([date({cache:'force-cache'}),date({method:'HEAD',cache:'no-store'})]
   <div id="rooms"></div>
   <button id="swap" hidden>Swap the bowing mannequin (.glb)</button><input id="file" type="file" hidden>
 </div>
-<div id="stick" aria-hidden="true"><i></i></div>
+<div id="stick"><i aria-hidden="true"></i><button id="zoom" aria-pressed="false">Zoom</button><button id="crouch" aria-pressed="false">Crouch</button></div>
 <button id="sit" class="solid" hidden>Sit down</button>
 <button id="talk" class="solid" hidden>Talk</button>
 <section id="say" class="solid" role="dialog" aria-labelledby="who" hidden><h2 id="who"></h2><button id="leave" aria-label="Leave">×</button><p id="line" aria-live="polite"></p><div id="picks"></div></section>
@@ -308,7 +311,7 @@ function prop(n,at,draw){tag='@'+n+':';draw();tag='';for(const [x,y,z,ry=0,w=1,h
 const insts=new Map();                            // instanced sets: geometry + material -> matrices, colours
 function inst(name,geo,mat,m,col){const plain=zone+name;name=zone+tag+name;let s=insts.get(name);if(!s)insts.set(name,s={geo:tag.startsWith('@oak')&&insts.get(plain)?.geo||geo(),mat,m:[],c:[]});m.elements[14]=wz(m.elements[12],m.elements[14]);s.m.push(m);s.c.push(col??0xffffff)}
 const FIG=[13,-6.86];                               // where the mannequin bows, at a cushion in the garden living room: x, z, (y)
-const SCROLLS={daruma:636/1536,gakuo:537/1536,tanyu:462/1536,kenzan:538/1536,hokusai:494/1536,nizan:563/1536,herons:354/1536},HUNG=[];   // hanging scrolls: width over height; HUNG: [mesh, scroll] waiting for the photograph
+const SCROLLS={kells:1160/1536,gakuo:537/1536,tanyu:462/1536,kenzan:538/1536,hokusai:494/1536,nizan:563/1536,herons:354/1536},HUNG=[];   // hanging scrolls: width over height; HUNG: [mesh, scroll] waiting for the photograph
 const PINES=[];                                    // screen panels waiting for the painting: [mesh, screen, panel]
 const solids=[], lamps=[], walk=[];                // colliders, light sources, walkable floors
 const denLamps=[],block=(x0,x1,z0,z1,o={})=>{if(zone)return;z0=wz((x0+x1)/2,z0);z1=wz((x0+x1)/2,z1);solids.push({x0:Math.min(x0,x1),x1:Math.max(x0,x1),z0:Math.min(z0,z1),z1:Math.max(z0,z1),...o})};
@@ -621,6 +624,10 @@ function art(kind){return art[kind]??=lit(new THREE.MeshStandardMaterial({roughn
 // a hanging scroll in assets/art, h metres tall with its mount; until it arrives a drawn picture of the given kind hangs there
 function picture(kind,scroll,x,y,z,h,ry){const w=h*SCROLLS[scroll],m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),art(kind));m.position.set(x,y,wz(x,z));m.rotation.y=ry;scene.add(m);HUNG.push([m,scroll]);
   for(const q of [-1,1])box('lacquer',x+Math.sin(ry)*.008,y+q*h/2,z+Math.cos(ry)*.008,w+(q<0?.07:.01),q<0?.036:.022,q<0?.036:.022,{ry,col:0x1d1411})}
+// the same in a dark frame with a gilt edge
+function framed(kind,name,x,y,z,h,ry){const w=h*SCROLLS[name],m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),art(kind)),s=Math.sin(ry),c=Math.cos(ry),f=.07,bit=(u,v,a,b,d,col)=>box('lacquer',x+c*u+s*d/2,y+v,z-s*u+c*d/2,a,b,d,{ry,col});
+  m.position.set(x+s*.02,y,wz(x,z)+c*.02);m.rotation.y=ry;scene.add(m);HUNG.push([m,name]);
+  for(const q of [-1,1]){bit(0,q*(h+f)/2,w+2*f,f,.05,0x2a1a10);bit(q*(w+f)/2,0,f,h,.05,0x2a1a10);bit(0,q*(h/2-.004),w,.012,.034,0x9a7434);bit(q*(w/2-.004),0,.012,h,.034,0x9a7434)}}
 function tokonoma(x,z,w,kind,scroll,dir){                  // alcove shelf, hanging scroll and flowers against a wall; dir -1 faces north
   const y=floorY(x,z+dir*.4),d=.62,c=z+dir*(d/2+.12);box('plank',x,y+.09,c,w,.18,d);box('cedar',x,y+2.42,z+dir*(d+.02),w+.2,.2,.14);for(const s of [-1,1])box('cedar',x+s*(w/2+.02),y+1.2,z+dir*(d+.02),.14,2.4,.14);
   picture(kind,scroll,x,y+1.4,z+dir*.2,1.72,dir<0?PI:0);
@@ -687,7 +694,7 @@ for(const x of [-3.85,3.9])ball(x,1.6,11.3,.27,3.3,1);for(const x of [1.2,5.9]){
 soft(1.2,LOW+.42,10.02,1.6,.08,.4,0x3d4757,{e:.18});soft(5.9,LOW+.42,10.02,1.6,.08,.4,0x3d4757,{e:.18});planter(6.75,12.2,.75,0,'pine',LOW);
 for(const [x,z,c] of [[-11.8,10.4,0x2f3f55],[-13.8,10.4,0x4d5a48],[-9.8,10.4,0x4d5a48]]){soft(x,LOW,z,.92,.07,.92,0x24282a,{e:.16});soft(x,LOW+.06,z,.58,.2,.58,c,{e:.45})}
 prop('teatable',[[-11.8,LOW,11.75,0,1.2,.175,.42]],()=>{box('cedar',-11.8,LOW+.14,11.75,1.2,.07,.42);for(const s of [-.5,.5])box('cedar',-11.8+s,LOW+.06,11.75,.07,.12,.38)});add('lacquer',lathe([[0,0],[.08,0],[.14,.05],[.17,.14],[.16,.14],[.12,.05],[0,.03]],18),mat4(-12.05,LOW+.18,11.75),0xb07b32);cyl('lacquer',-11.55,LOW+.175,11.75,.06,.07,.08,{col:0x3c4c4a});limb('bark',[-11.55,LOW+.24,11.75],[-11.53,LOW+.45,11.75],.004,.003,0x8a5a3a,4);block(-12.4,-11.2,11.5,12);
-picture('enso','daruma',-11.8,.35,6.21,1.85,0);box('plank',-11.8,LOW+.09,6.45,2.2,.18,.6);block(-12.9,-10.7,6,6.75);pad(-11.1,LOW+.62,6.45,.24,.13,.2,0x587a3e);pad(-11.32,LOW+.48,6.45,.17,.09,.15,0x4f7038);limb('bark',[-11.2,LOW+.25,6.45],[-11.12,LOW+.6,6.45],.03,.015,0x7b6659,6);box('lacquer',-11.18,LOW+.22,6.45,.42,.09,.26,{col:0x2b3b40});
+framed('enso','kells',-11.8,.42,6.2,1.2,0);box('plank',-11.8,LOW+.09,6.45,2.2,.18,.6);block(-12.9,-10.7,6,6.75);pad(-11.1,LOW+.62,6.45,.24,.13,.2,0x587a3e);pad(-11.32,LOW+.48,6.45,.17,.09,.15,0x4f7038);limb('bark',[-11.2,LOW+.25,6.45],[-11.12,LOW+.6,6.45],.03,.015,0x7b6659,6);box('lacquer',-11.18,LOW+.22,6.45,.42,.09,.26,{col:0x2b3b40});
 andon(-13.4,6.6,LOW,.62,.75);andon(-10.2,6.6,LOW,.62,.75);andon(-17.4,12,LOW,.5,.5);andon(-6.2,12,LOW,.5,.5);shoji(-17.4,6.24,LOW,0,.9,2.2);
 for(const x of [-17.3,-6.4])shoji(x,12.72,LOW,0,.95,3.45);
 /* stilts under the gallery */
@@ -1085,7 +1092,7 @@ $('mute').onclick=()=>{muted=!muted;$('mute').textContent='Rain sound: '+(muted?
 document.addEventListener('visibilitychange',()=>{if(!snd)return;mixSound();document.hidden?setTimeout(()=>document.hidden&&snd.c.suspend(),900):snd.c.resume()});
 
 /* ───────────── Player ───────────── */
-const me={x:0,z:0,y:0,yaw:0,pitch:0,vx:0,vz:0,bob:0},RAD=.27,EYE=1.62;let sitting=null,eye=EYE,turnT=0;let moved=false;
+const me={x:0,z:0,y:0,yaw:0,pitch:0,vx:0,vz:0,bob:0},RAD=.27,EYE=1.62;let sitting=null,eye=EYE,turnT=0,low=false,closer=false,zoom=1,fov=66;let moved=false;
 const near=[];                                     // colliders in a coarse grid
 const cellOf=(x,z)=>(Math.floor(z/4)+20)*64+Math.floor(x/4)+20;
 for(const s of solids)for(let z=Math.floor((s.z0-1)/4);z<=Math.floor((s.z1+1)/4);z++)for(let x=Math.floor((s.x0-1)/4);x<=Math.floor((s.x1+1)/4);x++)(near[(z+20)*64+x+20]??=[]).push(s);
@@ -1094,12 +1101,14 @@ function free(x,z){if(inDen(z))return denFree(x,z);const o=unz(x,z);if(x<-29.1||
   for(const s of near[cellOf(x,z)]||[]){if(s.y0!==undefined&&atY<s.y0)continue;const dx=x-clamp(x,s.x0,s.x1),dz=z-clamp(z,s.z0,s.z1);if(dx*dx+dz*dz<RAD*RAD)return false}return true}
 const canGo=(x,z)=>free(x,z)&&Math.abs(floorY(x,z)-floorY(me.x,me.z))<1.05;
 const seatNear=()=>{let b=null,d=1.75;for(const q of SEATS){if(q.busy)continue;const e=Math.hypot(q.x-me.x,q.z-me.z);if(e<d&&Math.abs(q.y-me.y)<1&&(inDen(me.z)?q.den&&denCell(q.x,q.z)===denCell(me.x,me.z):!q.den&&los(me.x,me.z,q.x,q.z))){d=e;b=q}}return b};
-function sit(q){if(!q)return;sitting={q,x:me.x,z:me.z};turnT=1;me.vx=me.vz=0}
+function setCrouch(on){low=on;if(on)stand();$('crouch').setAttribute('aria-pressed',on)}
+function setZoom(on){closer=on;$('zoom').setAttribute('aria-pressed',on)}
+function sit(q){if(!q)return;setCrouch(false);sitting={q,x:me.x,z:me.z};turnT=1;me.vx=me.vz=0}
 function stand(){if(!sitting)return;me.x=sitting.x;me.z=sitting.z;sitting=null}
 const toggleSeat=()=>sitting?stand():sit(seatNear());
 function step(dx,dz){if(canGo(me.x+dx,me.z+dz)){me.x+=dx;me.z+=dz;return}let ok=false;if(dx&&canGo(me.x+dx,me.z)){me.x+=dx;ok=true}if(dz&&canGo(me.x,me.z+dz)){me.z+=dz;ok=true}
   if(!ok){const L=Math.hypot(dx,dz);for(const a of [.7,-.7,1.2,-1.2]){const c=Math.cos(a)*.6,s=Math.sin(a)*.6,X=dx*c-dz*s,Z=dx*s+dz*c;if(L&&canGo(me.x+X,me.z+Z)){me.x+=X;me.z+=Z;return}}}}
-function place(r){hush();sitting=null;eye=EYE;atY=r.y??0;me.x=r.at[0];me.z=r.at[1];
+function place(r){hush();sitting=null;eye=EYE;setCrouch(false);setZoom(false);atY=r.y??0;me.x=r.at[0];me.z=r.at[1];
   for(let i=0;i<200&&!free(me.x,me.z);i++){const a=i*2.4,d=.05*i;me.x=r.at[0]+Math.cos(a)*d;me.z=r.at[1]+Math.sin(a)*d}
   me.y=atY=floorY(me.x,me.z);const dx=r.to[0]-me.x,dz=r.to[2]-me.z;me.yaw=Math.atan2(-dx,-dz);me.pitch=Math.atan2(r.to[1]-(me.y+EYE),Math.hypot(dx,dz));me.vx=me.vz=0;for(const s of spots){s.userData.l=null;s.userData.k=0}}
 function go(r){$('fade').style.opacity=1;$('msg').textContent='';setTimeout(()=>{place(r);$('fade').style.opacity=0},CALM?0:260);try{history.replaceState(null,'','#'+r.id)}catch{}if(innerWidth<760||innerHeight<500)panel(false);dismiss()}
@@ -1119,7 +1128,7 @@ for(const id of ['rooms','plan'])$(id).addEventListener('click',e=>{const b=e.ta
 function dismiss(){if(!moved){moved=true;$('hint').style.opacity=0}}
 $('hint').textContent=MOBILE?'Left thumb walks, right thumb looks':'WASD or arrows to walk, drag to look, 0 to 9 to jump';
 const cv=$('view'),stick=$('stick'),knob=stick.firstElementChild,ptr=new Map(),joy={x:0,y:0,id:null,cx:0,cy:0};
-const look=(dx,dy,k)=>{turnT=0;me.yaw-=dx*k;me.pitch=clamp(me.pitch-dy*k,-1.45,1.45)};
+const look=(dx,dy,k)=>{turnT=0;k/=zoom;me.yaw-=dx*k;me.pitch=clamp(me.pitch-dy*k,-1.45,1.45)};
 cv.addEventListener('pointerdown',e=>{e.preventDefault();cv.focus({preventScroll:true});try{cv.setPointerCapture(e.pointerId)}catch{}
   if(e.pointerType==='touch'){document.body.classList.add('touch');
     if(e.clientX<innerWidth/2&&joy.id===null){joy.id=e.pointerId;stick.style.left=stick.style.bottom='';const r=stick.getBoundingClientRect(),R=r.width/2;joy.cx=r.left+R;joy.cy=r.top+R;
@@ -1130,6 +1139,8 @@ cv.addEventListener('pointermove',e=>{if(e.pointerId===joy.id)return joyMove(e);
 const up=e=>{const q=ptr.get(e.pointerId);if(q&&e.type==='pointerup'&&performance.now()-q[4]<350&&Math.hypot(e.clientX-q[2],e.clientY-q[3])<9)greet(folkAt(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2));if(e.pointerId===joy.id){joy.id=null;joy.x=joy.y=0;knob.style.transform='';stick.style.left=stick.style.bottom=''}ptr.delete(e.pointerId)};
 for(const t of ['pointerup','pointercancel','lostpointercapture'])cv.addEventListener(t,up);
 for(const t of ['touchstart','touchmove','gesturestart','contextmenu'])cv.addEventListener(t,e=>e.preventDefault(),{passive:false});
+// a second finger gets no click while the first is on the stick, so these answer to the touch itself; a click without one is a keyboard
+for(const [id,f] of [['crouch',()=>setCrouch(!low)],['zoom',()=>setZoom(!closer)]]){$(id).onpointerdown=e=>{e.preventDefault();e.stopPropagation();f();dismiss()};$(id).onclick=e=>{if(!e.detail)f()}}
 $('sit').onclick=()=>{toggleSeat();cv.focus({preventScroll:true})};
 $('lock').onclick=()=>{try{const p=cv.requestPointerLock();if(p&&p.catch)p.catch(()=>{$('lock').hidden=true})}catch{$('lock').hidden=true}};
 document.addEventListener('pointerlockchange',()=>{const on=document.pointerLockElement===cv;$('lock').textContent=on?'Press Esc to release':'Lock mouse to look';if(on)cv.focus()});
@@ -1137,12 +1148,14 @@ document.addEventListener('pointerlockerror',()=>{$('lock').style.display='none'
 const keys=new Set();
 addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey)return;if(speaking&&/^Digit[12]$/.test(e.code)){choose(+e.code[5]-1);return}if(/^Digit\d$/.test(e.code)){const n=+e.code[5]||10;go(ROOMS.find(r=>r.n===n));return}if(e.code==='Escape'){panel(false);hush()}if(e.code==='KeyT'&&!e.repeat){speaking?hush():greet(folkNear());dismiss();return}
   if((e.code==='KeyF'||e.code==='Space')&&!e.repeat&&!(e.code==='Space'&&e.target.closest?.('button'))){toggleSeat();dismiss();e.preventDefault();return}
+  if((e.code==='KeyC'||e.code==='KeyZ')&&!e.repeat){e.code==='KeyC'?setCrouch(!low):setZoom(!closer);dismiss();return}
   if(/^(Key[WASDQE]|Arrow)/.test(e.code)){if(e.target.closest?.('#panel')&&/Arrow/.test(e.code))return;keys.add(e.code);dismiss();if(/Arrow/.test(e.code))e.preventDefault()}if(e.key==='Shift')keys.add('Shift')});
 addEventListener('keyup',e=>{keys.delete(e.code);if(e.key==='Shift')keys.delete('Shift')});addEventListener('blur',()=>keys.clear());
 
 /* ───────────── Resize, bloom, loop ───────────── */
 let composer=null,W=0,Hh=0;
-function resize(){const w=cv.clientWidth,h=cv.clientHeight;if(!w||!h)return;W=w;Hh=h;renderer.setPixelRatio(ratio);renderer.setSize(w,h,false);camera.aspect=w/h;camera.fov=w/h<1?78:w/h>1.9?58:66;camera.updateProjectionMatrix();pxH.value=h*ratio*.6;
+function lens(){camera.fov=2*Math.atan(Math.tan(fov*PI/360)/zoom)*180/PI;camera.updateProjectionMatrix();pxH.value=Hh*ratio*.6*zoom}
+function resize(){const w=cv.clientWidth,h=cv.clientHeight;if(!w||!h)return;W=w;Hh=h;renderer.setPixelRatio(ratio);renderer.setSize(w,h,false);camera.aspect=w/h;fov=w/h<1?78:w/h>1.9?58:66;lens();
   if(composer){composer.setPixelRatio(ratio);composer.setSize(w,h)}const s=MOBILE?.4:.6;for(const [q,k] of [[pool,s],[mirrorWall,MOBILE?.7:1]])q.getRenderTarget().setSize(Math.max(64,Math.round(w*ratio*k)),Math.max(64,Math.round(h*ratio*k)));mReady=false}
 const sizer=new ResizeObserver(resize);sizer.observe(cv);addEventListener('orientationchange',()=>setTimeout(resize,250));
 if(!MOBILE)Promise.all(['EffectComposer','RenderPass','UnrealBloomPass','OutputPass'].map(n=>import(`three/addons/postprocessing/${n}.js`))).then(([a,b,c,d])=>{
@@ -1209,11 +1222,13 @@ function tick(dt){
   U.time.value+=dt*(CALM?.4:1);const t=U.time.value;pool.material.uniforms.uT.value=t;
   let ix=joy.x,iy=joy.y;if(keys.has('KeyW')||keys.has('ArrowUp'))iy-=1;if(keys.has('KeyS')||keys.has('ArrowDown'))iy+=1;if(keys.has('KeyA'))ix-=1;if(keys.has('KeyD'))ix+=1;
   const turn=(keys.has('ArrowLeft')||keys.has('KeyQ')?1:0)-(keys.has('ArrowRight')||keys.has('KeyE')?1:0);me.yaw+=turn*1.9*dt;
-  const l=Math.hypot(ix,iy);if(sitting&&l>.35)stand();if(sitting)ix=iy=0;if(l>1){ix/=l;iy/=l}const wade=me.y<-.5&&me.y>-2&&me.x>-6.6&&me.x<1.8&&me.z<-5.9,sp=(keys.has('Shift')?5.4:3.1)*(wade?.5:1),c=Math.cos(me.yaw),s=Math.sin(me.yaw),k=1-Math.exp(-dt*9);
+  const l=Math.hypot(ix,iy);if(sitting&&l>.35)stand();if(sitting)ix=iy=0;if(l>1){ix/=l;iy/=l}const wade=me.y<-.5&&me.y>-2&&me.x>-6.6&&me.x<1.8&&me.z<-5.9,sp=(keys.has('Shift')&&!low?5.4:low?1.7:3.1)*(wade?.5:1),c=Math.cos(me.yaw),s=Math.sin(me.yaw),k=1-Math.exp(-dt*9);
   me.vx+=((ix*c+iy*s)*sp-me.vx)*k;me.vz+=((iy*c-ix*s)*sp-me.vz)*k;const v=Math.hypot(me.vx,me.vz);if(v>.02){const n=Math.ceil(v*dt/.12);for(let i=0;i<n;i++)step(me.vx*dt/n,me.vz*dt/n)}
   if(sitting){const q=sitting.q,g=1-Math.exp(-dt*5);me.x+=(q.x-me.x)*g;me.z+=(q.z-me.z)*g;me.y+=(q.y-me.y)*g;eye+=(.76-eye)*g;
     if(turnT>0){turnT-=dt;const dx=q.to[0]-q.x,dz=q.to[2]-q.z,a=Math.atan2(-dx,-dz)-me.yaw;me.yaw+=Math.atan2(Math.sin(a),Math.cos(a))*g;me.pitch+=(Math.atan2(q.to[1]-q.y-.76,Math.hypot(dx,dz))-me.pitch)*g}}
-  else{me.y+=(floorY(me.x,me.z)-me.y)*(1-Math.exp(-dt*9));eye+=(EYE-eye)*(1-Math.exp(-dt*7))}if(!CALM&&v>.3)me.bob+=dt*v*2.6;const b=CALM?0:Math.sin(me.bob)*.018*Math.min(1,v/2);
+  else{me.y+=(floorY(me.x,me.z)-me.y)*(1-Math.exp(-dt*9));eye+=((low?.9:EYE)-eye)*(1-Math.exp(-dt*7))}
+  const Z=closer?2.4:1;if(zoom!==Z){zoom=CALM||Math.abs(Z-zoom)<.004?Z:zoom+(Z-zoom)*(1-Math.exp(-dt*9));lens()}
+  if(!CALM&&v>.3)me.bob+=dt*v*2.6;const b=CALM?0:Math.sin(me.bob)*.018*Math.min(1,v/2);
   camera.position.set(me.x,me.y+eye+b,me.z);camera.rotation.set(me.pitch,me.yaw,0);dome.position.copy(camera.position);
   const w=CALM?0:t*.22,sa=.5+.5*Math.sin(w),sb=.5+.5*Math.sin(w+2.2);   // blue and violet drift slowly
   U.showA.value.setRGB(.16+.2*sa,.3-.08*sa,1).multiplyScalar(2.7);U.showB.value.setRGB(.55+.22*sb,.14,.95-.1*sb).multiplyScalar(2.7);neonB.color.setRGB(.06+.14*sa,.24-.1*sa,1.75);neonV.color.setRGB(.55+.35*sb,.05,1.45);
@@ -1283,14 +1298,15 @@ async function realThings(){
   const nighthawks=async()=>{let t=await pics.loadAsync('assets/art/nighthawks.webp');if(MOBILE)t=fitTex(t,1024);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=ANI;const w=1.524,h=.841,f=.07,g=new THREE.Group(),wood=lit(new THREE.MeshStandardMaterial({color:0x2a1a10,roughness:.5})),gilt=lit(new THREE.MeshStandardMaterial({color:0x9a7434,roughness:.45}));
     const bit=(m,x,y,sx,sy,d)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,d),m);o.position.set(x,y,d/2);g.add(o)};for(const q of [-1,1]){bit(wood,0,q*(h+f)/2,w+2*f,f,.05);bit(wood,q*(w+f)/2,0,f,h,.05);bit(gilt,0,q*(h/2-.004),w,.012,.036);bit(gilt,q*(w/2-.004),0,.012,h,.036)}
     const o=new THREE.Mesh(new THREE.PlaneGeometry(w,h),lit(new THREE.MeshStandardMaterial({map:t,roughness:.6,color:new THREE.Color(1.5,1.5,1.5)})));o.position.z=.025;g.add(o);g.position.set(-6.262,1.42,3+DZ);g.rotation.y=-PI/2;g.visible=!wasHid;scene.add(g);done.push('nighthawks')};
-  const hang=async([o,n])=>{let t=await pics.loadAsync(`assets/art/${n}.webp`);if(MOBILE)t=fitTex(t,1024);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=ANI;const k=/daruma|nizan|kenzan/.test(n)?1.8:1.3;o.material=lit(new THREE.MeshStandardMaterial({map:t,roughness:.85,color:new THREE.Color(k,k,k)}));done.push(n)};
+  const hang=async([o,n])=>{let t=await pics.loadAsync(`assets/art/${n}.webp`);if(MOBILE)t=fitTex(t,1024);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=ANI;const k=/kells|nizan|kenzan/.test(n)?1.8:1.3;o.material=lit(new THREE.MeshStandardMaterial({map:t,roughness:.85,color:new THREE.Color(k,k,k)}));done.push(n)};
   /* The mannequin is assets/models/bow.glb (figure.glb is the same one standing). Overwrite that file with any .glb to replace it for good, or use the button in the
      Rooms panel to try one from your own device (nothing is uploaded). It rests on the floor at its cushion; centimetres and odd
      units are scaled, going by the longest side, so a kneeling or lying figure keeps its size.
      A rigged model takes the mannequin's bow (js/retarget.js), skipping bones it lacks. One without a rig, or with a rig that cannot
      be made out, stays as it was made. A model picked with the button may load nothing but itself: links inside it are refused.
-     Heavy files are read piece by piece and only what is drawn is taken: shape keys, spare UV layers, unused images, clear shells and
-     every clip not called idle stay on disk, and textures are shrunk one at a time to fit a memory budget. */
+     Heavy files are read piece by piece and only what is drawn is taken: spare UV layers, unused images, clear shells and
+     every clip not called idle stay on disk, and textures are shrunk one at a time to fit a memory budget. Shape keys the file has
+     switched on are read one by one and worked into the mesh, so the figure keeps its shape; the keys themselves are not kept. */
   const LIMIT=MOBILE?{tris:500000,tex:100e6,px:1024}:{tris:3000000,tex:320e6,px:2048};
   const plainError=m=>Object.assign(new Error(m),{plain:true});
   async function slim(file,say){
@@ -1299,10 +1315,13 @@ async function realThings(){
     const jl=h.getUint32(12,true),J=JSON.parse(await file.slice(20,20+jl).text()),BIN=28+jl,ext=J.extensionsUsed||[];
     if((J.buffers||[]).some(b=>b.uri))throw plainError('That model keeps its data in other files. Export a single .glb');if(ext.includes('KHR_texture_basisu'))throw plainError('KTX2 textures are not supported. Use PNG, JPEG or WebP');
     const mats=J.materials||[],hidden=mats.map(m=>{const p=m.pbrMetallicRoughness||{},a=p.baseColorFactor?.[3]??1;return m.alphaMode==='BLEND'&&a<=.01||m.alphaMode==='MASK'&&a<(m.alphaCutoff??.5)||(m.extensions?.KHR_materials_transmission?.transmissionFactor||0)>.5});
+    // a mesh used by several nodes, each with shape keys of its own, becomes a mesh for each
+    const uses=k=>J.nodes.filter(n=>n.mesh===k).length;for(const n of J.nodes||[])if(n.weights&&n.mesh!==undefined){const m=J.meshes[n.mesh],own={...m,weights:n.weights};if(uses(n.mesh)>1){own.primitives=structuredClone(m.primitives);n.mesh=J.meshes.push(own)-1}else J.meshes[n.mesh]=own}
     const live=new Set(),walk=i=>{const n=J.nodes[i];if(n.mesh!==undefined)live.add(n.mesh);(n.children||[]).forEach(walk)};(J.scenes?.[J.scene||0]?.nodes||[]).forEach(walk);
-    const keysOn=(J.meshes||[]).reduce((n,m,i)=>n+((J.nodes||[]).find(q=>q.mesh===i&&q.weights)?.weights||m.weights||[]).filter(Boolean).length,0);   // shape keys the file has switched on; none are loaded
+    const shapes=[];let keysOn=0;   // shapes[mesh][part]: the shape keys switched on there, as [weight, places, normals]
     let tris=0,keys=0;const used=new Set(),acc=new Set();
-    (J.meshes||[]).forEach((m,mi)=>{delete m.weights;if(m.extras)delete m.extras.targetNames;const keep=m.primitives.filter(p=>live.has(mi)&&!hidden[p.material]&&(p.mode??4)>=4);if(!keep.length)keep.push({attributes:{},mode:0});m.primitives=keep;
+    (J.meshes||[]).forEach((m,mi)=>{const on=(m.weights||[]).map((w,k)=>[w,k]).filter(q=>q[0]);delete m.weights;if(m.extras)delete m.extras.targetNames;const keep=m.primitives.filter(p=>live.has(mi)&&!hidden[p.material]&&(p.mode??4)>=4);if(keep.length)keysOn+=on.filter(q=>keep.some(p=>p.targets?.[q[1]])).length;else keep.push({attributes:{},mode:0});m.primitives=keep;
+      shapes[mi]=keep.map(p=>on.flatMap(([w,k])=>{const t=p.targets?.[k],a=n=>t[n]===undefined?null:structuredClone(J.accessors[t[n]]);return t?[[w,a('POSITION'),a('NORMAL'),k]]:[]}));
       for(const p of keep){keys=Math.max(keys,p.targets?.length||0);delete p.targets;const mt=mats[p.material],uv=new Set();if(mt){used.add(p.material);for(const t of [mt.pbrMetallicRoughness?.baseColorTexture,mt.pbrMetallicRoughness?.metallicRoughnessTexture,mt.normalTexture,mt.occlusionTexture,mt.emissiveTexture])if(t)uv.add('TEXCOORD_'+(t.extensions?.KHR_texture_transform?.texCoord??t.texCoord??0))}
         const D=p.extensions?.KHR_draco_mesh_compression;for(const k of Object.keys(p.attributes))if(/^(TEXCOORD_|TANGENT|JOINTS_[1-9]|WEIGHTS_[1-9]|COLOR_[1-9]|_)/.test(k)&&!uv.has(k)){delete p.attributes[k];if(D)delete D.attributes[k]}else acc.add(p.attributes[k]);
         if(p.indices!==undefined)acc.add(p.indices);const c=J.accessors[p.indices??p.attributes.POSITION]?.count||0;tris+=(p.mode??4)===4?c/3:c}});
@@ -1332,21 +1351,41 @@ async function realThings(){
         const to=(w,h)=>{const q=Math.min(1,px/Math.max(w,h));return q<1?{...o,resizeWidth:Math.max(1,Math.round(w*q)),resizeHeight:Math.max(1,Math.round(h*q)),resizeQuality:'medium'}:o};
         if(z)return createImageBitmap(b,to(...z));const f=await createImageBitmap(b,o),q=to(f.width,f.height);if(q===o)return f;const g=await createImageBitmap(f,q);f.close();return g});line=p.catch(()=>{});bitmaps.set(k,p)}return bitmaps.get(k)};   // one at a time: a 4K picture needs 64 MB while it is being shrunk
     const W={33071:THREE.ClampToEdgeWrapping,33648:THREE.MirroredRepeatWrapping},plugin=parser=>({name:'slim',async loadTexture(k){const d=J.textures[k],q=J.samplers?.[d.sampler]||{},t=new THREE.Texture(await bitmap(src(k)));t.flipY=false;t.wrapS=W[q.wrapS]||THREE.RepeatWrapping;t.wrapT=W[q.wrapT]||THREE.RepeatWrapping;t.anisotropy=MOBILE?2:4;t.needsUpdate=true;parser.associations.set(t,{textures:k});return t}});
-    return {buf,ext,plugin,info:{tris,keys,keysOn,textures:pics.size,px,mb:+(at/1e6).toFixed(1),of:+(file.size/1e6).toFixed(1)}}}
+    // an accessor straight from the file, as plain numbers
+    const TA={5120:Int8Array,5121:Uint8Array,5122:Int16Array,5123:Uint16Array,5125:Uint32Array,5126:Float32Array};
+    const read=async(a,meshopt)=>{const w=NC[a.type],pull=async(k,off,type,n,width)=>{const v=views[k],q=v.extensions?.EXT_meshopt_compression,size=SZ[type]*width,step=v.byteStride||q&&q.byteStride||size,len=n?(n-1)*step+size:0;let b;
+        if(q){const src=new Uint8Array(await file.slice(BIN+(q.byteOffset||0),BIN+(q.byteOffset||0)+q.byteLength).arrayBuffer());b=new Uint8Array(q.count*q.byteStride);meshopt.decodeGltfBuffer(b,q.count,q.byteStride,src,q.mode,q.filter);b=b.buffer.slice(off,off+len)}
+        else b=await file.slice(BIN+(v.byteOffset||0)+off,BIN+(v.byteOffset||0)+off+len).arrayBuffer();
+        if(b.byteLength<len)throw plainError('That file is cut short. Try copying it again');if(step===size)return new TA[type](b);
+        const o=new Uint8Array(n*size),u=new Uint8Array(b);for(let i=0;i<n;i++)o.set(u.subarray(i*step,i*step+size),i*size);return new TA[type](o.buffer)};
+      const out=a.bufferView===undefined?new Float32Array(a.count*w):Float32Array.from(await pull(a.bufferView,a.byteOffset||0,a.componentType,a.count,w)),z=a.sparse;
+      if(z){const at=await pull(z.indices.bufferView,z.indices.byteOffset||0,z.indices.componentType,z.count,1),v=await pull(z.values.bufferView,z.values.byteOffset||0,a.componentType,z.count,w);for(let i=0;i<z.count;i++)for(let c=0;c<w;c++)out[at[i]*w+c]=v[i*w+c]}
+      const most={5120:127,5121:255,5122:32767,5123:65535}[a.componentType];if(a.normalized&&most)for(let i=0;i<out.length;i++)out[i]=Math.max(-1,out[i]/most);return out};
+    // works the shape keys that are switched on into the places and normals of a loaded figure; one key is in memory at a time
+    const bake=async(g,meshopt)=>{const made=new Map(),todo=[],did=new Set();g.scene.traverse(o=>{const q=o.isMesh&&g.parser.associations.get(o),l=q&&shapes[q.meshes]?.[q.primitives??0];if(l?.length)todo.push([o,l,q.meshes])});let n=0;
+      for(const [o,l,mi] of todo){const old=o.geometry,part=async(name,k)=>{const from=old.attributes[name],use=l.filter(q=>q[k]&&q[k].count===from?.count);if(!use.length)return from;for(const q of use)did.add(mi+':'+q[3]);const id=JSON.stringify(use.map(q=>[q[0],q[k]]));   // parts of a mesh often share one list of places
+          let same=made.get(from);if(!same)made.set(from,same=new Map());if(same.has(id))return same.get(id);const v=new Float32Array(from.count*3);for(let i=0;i<from.count;i++){v[i*3]=from.getX(i);v[i*3+1]=from.getY(i);v[i*3+2]=from.getZ(i)}
+          for(const q of use){say(`Shaping ${++n}`);const d=await read(q[k],meshopt),w=q[0];for(let i=0;i<v.length;i++)v[i]+=w*d[i]}
+          if(name==='normal')for(let i=0;i<v.length;i+=3){const L=Math.hypot(v[i],v[i+1],v[i+2])||1;v[i]/=L;v[i+1]/=L;v[i+2]/=L}
+          const to=new THREE.BufferAttribute(v,3);same.set(id,to);return to};
+        const place=await part('position',1),normal=await part('normal',2),geo=new THREE.BufferGeometry();geo.setIndex(old.index);for(const k in old.attributes)geo.setAttribute(k,old.attributes[k]);geo.setAttribute('position',place);if(normal)geo.setAttribute('normal',normal);
+        for(const q of old.groups)geo.addGroup(q.start,q.count,q.materialIndex);geo.computeBoundingBox();geo.computeBoundingSphere();o.geometry=geo;if(o.isSkinnedMesh)o.boundingBox=o.boundingSphere=null;}
+      return did.size};
+    return {buf,ext,plugin,bake,info:{tris,keys,keysOn,textures:pics.size,px,mb:+(at/1e6).toFixed(1),of:+(file.size/1e6).toFixed(1)}}}
   const drop=f=>{scene.remove(f.root);f.root.traverse(o=>{if(!o.isMesh)return;o.geometry.dispose();o.skeleton?.dispose();for(const m of [].concat(o.material)){for(const v of Object.values(m))if(v?.isTexture&&v!==envMap){v.image?.close?.();v.dispose()}m.dispose()}})};
   function armsDown(body){   // a figure exported in a T or A pose lets its arms hang; anything already posed is left alone
     const bones={};body.traverse(o=>{if(o.isBone)bones[o.name.replace(/[^a-z0-9]/gi,'').toLowerCase()]??=o});const find=(x,S,a)=>Object.keys(bones).find(n=>new RegExp(a?`^((mixamorig\\d*)?${S}arm|(jbip)?(${x}|${S})(shldr|upperarm)(bend)?|(def)?upperarm(bend)?(${x}|${S}))$`:`^((mixamorig\\d*)?${S}forearm|(jbip)?(${x}|${S})(forearm|lowerarm)(bend)?|(def)?(forearm|lowerarm)(bend)?(${x}|${S}))$`).test(n));
     const P=[['l','left'],['r','right']].map(([x,S])=>{const a=bones[find(x,S,1)],b=bones[find(x,S,0)];if(!a||!b)return null;const p=a.getWorldPosition(new THREE.Vector3()),d=b.getWorldPosition(new THREE.Vector3()).sub(p).normalize();return {a,d}});
     if(P.some(p=>!p||Math.abs(p.d.x)<.5||p.d.y<-.85||p.d.y>.35)||P[0].d.x*P[1].d.x>0||Math.abs(P[0].d.y-P[1].d.y)>.1)return;
     for(const {a,d} of P){const q=new THREE.Quaternion().setFromUnitVectors(d,new THREE.Vector3(Math.sign(d.x)*.2,-1,.04).normalize()),w=a.getWorldQuaternion(new THREE.Quaternion()),p=a.parent.getWorldQuaternion(new THREE.Quaternion()).invert();a.quaternion.copy(p.multiply(q).multiply(w))}body.updateMatrixWorld(true)}
-  const setFigure=async(file,say=()=>{},own=false)=>{const {buf,ext,plugin,info}=await slim(file,say),shut=new THREE.LoadingManager();shut.setURLModifier(u=>{if(/^(blob|data):/.test(u))return u;throw plainError('That model links to other files. Export a single .glb')});const L=new GLTFLoader(shut);L.register(plugin);
+  const setFigure=async(file,say=()=>{},own=false)=>{const {buf,ext,plugin,bake,info}=await slim(file,say),shut=new THREE.LoadingManager();shut.setURLModifier(u=>{if(/^(blob|data):/.test(u))return u;throw plainError('That model links to other files. Export a single .glb')});const L=new GLTFLoader(shut);L.register(plugin);
     if(ext.includes('KHR_draco_mesh_compression')){const {DRACOLoader}=await import('three/addons/loaders/DRACOLoader.js');L.setDRACOLoader(new DRACOLoader().setWorkerLimit(1).setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/'))}
-    if(ext.includes('EXT_meshopt_compression'))L.setMeshoptDecoder((await import('three/addons/libs/meshopt_decoder.module.js')).MeshoptDecoder);
+    let meshopt=null;if(ext.includes('EXT_meshopt_compression')){meshopt=(await import('three/addons/libs/meshopt_decoder.module.js')).MeshoptDecoder;await meshopt.ready;L.setMeshoptDecoder(meshopt)}
     if(figure?.own){drop(figure);figure=null}   // never hold two heavy models at once
-    let g;try{g=await L.parseAsync(buf,'')}finally{L.dracoLoader?.dispose()}say('Placing it');const root=new THREE.Group(),body=g.scene,seen=new Set();root.add(body);root.updateMatrixWorld(true);
+    let g;try{g=await L.parseAsync(buf,'')}finally{L.dracoLoader?.dispose()}info.baked=await bake(g,meshopt);say('Placing it');const root=new THREE.Group(),body=g.scene,seen=new Set();root.add(body);root.updateMatrixWorld(true);
     body.traverse(o=>{if(o.isLight||o.isCamera)o.visible=false;if(!o.isMesh)return;o.castShadow=o.receiveShadow=true;if(o.isSkinnedMesh)o.frustumCulled=false;for(const m of [].concat(o.material)){if(seen.has(m))continue;seen.add(m);if(m.transparent&&m.map&&m.opacity>.01){m.alphaTest=.35;m.transparent=false;m.depthWrite=true;m.needsUpdate=true}if(m.isMeshStandardMaterial){m.envMap=envMap;lit(m,{env:!!envMap})}}});
     const box=()=>new THREE.Box3().setFromObject(body,true),size=()=>{const z=box().getSize(new THREE.Vector3()),h=Math.max(z.x,z.y,z.z);if(!(h>0&&h<1e6))throw plainError('There is nothing to show in that file');if(h<.7||h>2.6){root.scale.setScalar(h>70&&h<260?.01:1.72/h);root.updateMatrixWorld(true)}};
-    let bow=null,rigDebug=null;if(own||!g.animations.length)try{const {poseFigure}=await import('./js/retarget.js');size();const {debug,...got}=poseFigure(root,{debug:DEBUG});bow=got;rigDebug=debug&&{...debug,shapeKeysLeftOut:own?{most:info.keys,active:info.keysOn}:null};if(own)info.bow=bow}catch(e){if(e.plain)throw e;console.info('bow not applied',e)}   // sized while standing, then bowed
+    let bow=null,rigDebug=null;if(own||!g.animations.length)try{const {poseFigure}=await import('./js/retarget.js');size();const {debug,...got}=poseFigure(root,{debug:DEBUG});bow=got;rigDebug=debug&&{...debug,bakedMorphs:info.baked,shapeKeysLeftOut:{most:info.keys,active:info.keysOn-info.baked}};if(own)info.bow=bow}catch(e){if(e.plain)throw e;console.info('bow not applied',e)}   // sized while standing, then bowed
     const mixer=g.animations.length&&!bow?.ok?new THREE.AnimationMixer(body):null;if(bow?.ok);else if(mixer){mixer.clipAction(g.animations[0]).play();mixer.update(0);root.updateMatrixWorld(true)}else armsDown(body);
     if(!bow?.ok)size();const b=box();
     root.position.set(-(b.min.x+b.max.x)/2,-b.min.y,-(b.min.z+b.max.z)/2);const stand=new THREE.Group();stand.add(root);stand.position.set(FIG[0],FIG[2],FIG[1]);stand.rotation.y=PI;stand.visible=!wasHid;
