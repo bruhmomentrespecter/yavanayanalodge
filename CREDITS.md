@@ -29,13 +29,18 @@ silk mounts marked * were drawn for this project, because the museum's photograp
 
 | Scroll | Where |
 | --- | --- |
-| [Portrait of Bodhidharma](https://asia.si.edu/object/F1906.261/), traditionally attributed to Wuzhun Shifan, China, Yuan dynasty, 14th century * | meditation room |
 | [Landscape: mountains, stream and houses](https://asia.si.edu/object/F1905.268/), Gakuo Zokyu, Japan, early 16th century * | master bedroom alcove |
 | [Spring Landscape](https://asia.si.edu/object/F1892.28a-c/), Kano Tan'yu, Japan, 1672 | garden living room alcove |
 | [Snow-laden pine and shrub](https://asia.si.edu/object/F1901.84/), signature of Ogata Kenzan, Japan, dated 1741 * | entrance hall |
 | [River landscape: ferry-boat and Mount Fuji](https://asia.si.edu/object/F1903.109/), Katsushika Hokusai, Japan, 1842 | entrance hall |
 | [Spring mists over a riverside pavilion](https://asia.si.edu/object/F1915.26/), traditionally attributed to Ni Zan, China, Ming dynasty * | entrance corridor |
 | [White Herons](https://asia.si.edu/object/F1894.31/), Japan, Edo period | transition steps |
+
+## In the meditation room
+
+The eight-circled cross, folio 33r of the Book of Kells, about 800, Trinity College Dublin. Plate VIII of Sir Edward Sullivan's *The Book
+of Kells* (1920), from the [Internet Archive](https://archive.org/details/TheBookOfKells), marked there as public domain. Straightened,
+cropped and shown much larger than the real page; the colours are those of the 1920 print.
 
 ## Over the library fire
 

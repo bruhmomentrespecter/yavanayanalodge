@@ -272,8 +272,9 @@ function poseRig({bind, rest, twists, pivots, upright}, {pose, root}) {
     const low = rest[k.replace('Upper', 'Lower')], axis = twist && new Vector3().setFromMatrixPosition(bind.get(twist)).sub(at);
     if (axis && low && low.bone !== bone && axis.length() < low.at.distanceTo(at) * .15) axis.copy(low.at).sub(at);   // both start at the joint: the limb itself is the axis
     if (!axis || !(axis.lengthSq() > 0)) { set(bone, q.clone()); if (pivot) beside(pivot, q); if (twist) beside(twist, q); continue; }
-    if (!within(twist, bone)) {
-      // side by side they share the same skin, so both are measured from rest in the room, about the line of the limb
+    if (k.endsWith('UpperLeg') && !within(twist, bone)) {
+      // side by side they share the same skin, so both are measured from rest in the room, about the line of the limb.
+      // Not the upper arms: from rest in the room their roll is large, and the shoulder would be wrung thin
       const start = room.clone().multiply(upright), line = (low && low.bone !== bone ? low.at.clone().sub(at) : axis).applyQuaternion(start).normalize();
       const {swing, roll} = swingTwist(q.clone().multiply(start.multiply(turn).invert()), line), bend = swing.multiply(new Quaternion().slerp(roll, BEND_SHARE)).multiply(room).multiply(upright).multiply(turn);
       set(bone, bend.clone());
