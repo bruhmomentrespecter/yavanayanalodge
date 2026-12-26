@@ -180,10 +180,22 @@ function swingTwist(q, axis) {
   return {roll, swing: turn.multiply(roll.clone().invert())};
 }
 
-/** lShldrBend -> lShldrTwist, the joint below it that carries the limb's roll. */
-function twistBelow(bone) {
-  const {side, key} = readName(nameOf(bone));
-  return key.endsWith('bend') && bone.children.find(c => { const n = c.isBone && readName(nameOf(c)); return n && n.side === side && n.key === key.replace(/bend$/, 'twist'); }) || null;
+/** lShldrBend -> lShldrTwist, the joint that carries the limb's roll: below it as a rule, but some rigs hang the two side by side. */
+function twistFor(bone, pool) {
+  const {side, key} = readName(nameOf(bone)), want = key.replace(/bend$/, 'twist');
+  const is = b => { const n = readName(nameOf(b)); return n.side === side && n.key === want; };
+  return want !== key && (bone.children.find(c => c.isBone && is(c)) || pool.find(is)) || null;
+}
+
+/** Where the lower limb hangs beside the upper bone and not from it: the joint that carries it and lies where the upper bone does. */
+function pivotFor(bone, loose, bind) {
+  const place = b => new Vector3().setFromMatrixPosition(bind.get(b)), from = place(bone);
+  for (const {bone: b, reach} of loose) {
+    let pivot = null;   // the last one found is the nearest to the body
+    for (let p = b; p && p !== bone.parent && !within(bone, p); p = p.parent) if (bind.has(p) && place(p).distanceTo(from) < reach * .15) pivot = p;
+    if (pivot) return pivot;
+  }
+  return null;
 }
 
 /** With more than three spine joints, each takes an even step along the pose's curve, so none is left stiff beside a kink. */
@@ -193,18 +205,51 @@ function spineCurve(rest, pose) {
   return Object.fromEntries(joints.map((k, i) => { const t = 2 * i / (joints.length - 1), a = Math.min(1, Math.floor(t)); return [k, {turn: new Quaternion(...key[a].turn).slerp(new Quaternion(...key[a + 1].turn), t - a).toArray()}]; }));
 }
 
+/** How a bone sat on its parent when first seen, so that posing a figure again does not start from the last pose. */
+const made = new WeakMap();
+function madeOn(bone) {
+  if (!made.has(bone)) made.set(bone, new Matrix4().compose(bone.position, bone.quaternion, bone.scale));
+  return made.get(bone).clone();
+}
+
 /** Finds the bones of meshes that share a skeleton, or part of one, and which way up they were bound. */
 function readRig(meshes, map) {
   const bind = bindOf(meshes, map), found = mapBones({bones: [...new Set(meshes.flatMap(m => m.skeleton.bones))]}, map);
   for (const b of Object.values(found)) {   // a carrier that holds no skin has no bind matrix: its leaf says where it lies
     const leaf = !bind.has(b) && b.children.find(c => bind.has(c) && SPINE.test(readName(nameOf(c)).key));
-    if (leaf) bind.set(b, bind.get(leaf).clone().multiply(new Matrix4().compose(leaf.position, leaf.quaternion, leaf.scale).invert()));
+    if (leaf) bind.set(b, bind.get(leaf).clone().multiply(madeOn(leaf).invert()));
   }
-  const rest = restOf(bind, found);
-  return {meshes, bind, found, rest, upright: uprightOf(rest)};
+  const rest = restOf(bind, found), pool = [...bind.keys()], twists = {}, pivots = {}, mapped = new Set(Object.values(found));
+  for (const [k, b] of Object.entries(found)) { const t = twistFor(b, pool); if (t && !mapped.has(t)) twists[k] = t; }
+  for (const [part, over] of Object.entries(ABOVE)) for (const side of ['left', 'right']) {
+    const up = rest[side + over], low = rest[side + part];
+    if (!up || !low) continue;
+    const reach = low.at.distanceTo(up.at), loose = [twists[side + over], low.bone].filter(b => b && !within(b, up.bone));
+    // joints between the lower bone and the body need not hold skin; those that do not are placed by the bone they carry
+    for (const b of loose) for (let c = b, p = b.parent; p && !within(up.bone, p) && p !== up.bone.parent; c = p, p = p.parent)
+      if (!bind.has(p) && bind.has(c)) bind.set(p, bind.get(c).clone().multiply(madeOn(c).invert()));
+    const pivot = pivotFor(up.bone, loose.map(bone => ({bone, reach})), bind);
+    if (pivot && !mapped.has(pivot)) pivots[side + over] = pivot;
+  }
+  return {meshes, bind, found, rest, twists, pivots, upright: uprightOf(rest)};
 }
 
-function poseRig({bind, rest, upright}, {pose, root}) {
+/** Parents first, and an upper limb before the lower one even where they hang side by side. */
+function inOrder(keys, rest) {
+  const out = [], seen = new Set(), byDepth = [...keys].sort((a, b) => depth(rest[a].bone) - depth(rest[b].bone));
+  const visit = k => {
+    if (seen.has(k)) return;
+    seen.add(k);
+    for (const o of byDepth) if (within(rest[k].bone, rest[o].bone)) visit(o);
+    const [, side, part] = k.match(/^(left|right)(.+)$/) || [], up = ABOVE[part] && side + ABOVE[part];
+    if (byDepth.includes(up)) visit(up);
+    out.push(k);
+  };
+  byDepth.forEach(visit);
+  return out;
+}
+
+function poseRig({bind, rest, twists, pivots, upright}, {pose, root}) {
   const target = {...pose, ...spineCurve(rest, pose)}, keys = Object.keys(rest).filter(k => target[k]);
   if (!upright || !keys.length) return [];
   const room = root ? root.getWorldQuaternion(new Quaternion()) : new Quaternion(), align = {};
@@ -221,17 +266,21 @@ function poseRig({bind, rest, upright}, {pose, root}) {
   const turnOf = b => { const q = new Quaternion(); bind.get(b).decompose(new Vector3(), q, new Vector3()); return q; };
   const now = b => { b.updateWorldMatrix(true, false); return b.getWorldQuaternion(new Quaternion()); };
   const set = (bone, q) => { if (bone.parent) q.premultiply(now(bone.parent).invert()); bone.quaternion.copy(q.normalize()); bone.updateMatrix(); };
-  const mapped = new Set(keys.map(k => rest[k].bone));
-  for (const k of keys.sort((a, b) => depth(rest[a].bone) - depth(rest[b].bone))) {   // parents first
+  for (const k of inOrder(keys, rest)) {
     const {bone, at, turn} = rest[k], q = room.clone().multiply(new Quaternion(...target[k].turn).normalize()).multiply(alignOf(k)).multiply(upright).multiply(turn);
-    const twist = twistBelow(bone), axis = bind.has(twist) && !mapped.has(twist) && new Vector3().setFromMatrixPosition(bind.get(twist)).sub(at).applyQuaternion(turn.clone().invert());
-    if (!axis || !(axis.lengthSq() > 0)) { set(bone, q); continue; }
+    const twist = twists[k], pivot = pivots[k], beside = (b, turned) => set(b, turned.clone().multiply(turn.clone().invert()).multiply(turnOf(b)));   // turned as this bone is
+    const low = rest[k.replace('Upper', 'Lower')], axis = twist && new Vector3().setFromMatrixPosition(bind.get(twist)).sub(at);
+    if (axis && low && low.bone !== bone && axis.length() < low.at.distanceTo(at) * .15) axis.copy(low.at).sub(at);   // both start at the joint: the limb itself is the axis
+    if (!axis || !(axis.lengthSq() > 0)) { set(bone, q.clone()); if (pivot) beside(pivot, q); if (twist) beside(twist, q); continue; }
+    axis.applyQuaternion(turn.clone().invert());
     // where the bone would be if it only went along with what it hangs from, and what the pose asks on top of that
     let above = bone.parent; while (above && !bind.has(above)) above = above.parent;
     const along = above ? now(above).multiply(turnOf(above).invert()).multiply(turn) : room.clone().multiply(upright).multiply(turn);
     const {swing, roll} = swingTwist(along.clone().invert().multiply(q), axis.normalize());
-    set(bone, along.multiply(swing).multiply(new Quaternion().slerp(roll, BEND_SHARE)));
-    set(twist, q.multiply(turn.clone().invert()).multiply(turnOf(twist)));   // the full turn; over its Bend joint that is the rest of the roll
+    const bend = along.multiply(swing).multiply(new Quaternion().slerp(roll, BEND_SHARE));
+    set(bone, bend.clone());
+    if (pivot && pivot !== twist) beside(pivot, bend);   // swings the lower limb round as the Bend bone would have
+    beside(twist, q);   // the full turn; over its Bend joint that is the rest of the roll
   }
   return keys;
 }
@@ -251,11 +300,20 @@ function explain(rigs, applied, {pose, root}) {
       const pos = new Vector3(), quat = new Quaternion(), scale = new Vector3(); m.bindMatrix.decompose(pos, quat, scale);
       return {name: tidy(m), rig: rigs.findIndex(g => g.meshes.includes(m)), skeleton: skeletons.indexOf(m.skeleton), sharesSkeleton: meshes.some(o => o !== m && o.skeleton === m.skeleton), joints: m.skeleton.bones.length, bindMatrix: {pos: r(pos.toArray()), quat: r(quat.toArray()), scale: r(scale.toArray())}};
     }),
-    rigs: rigs.map(({bind, found, rest, upright}) => ({
+    rigs: rigs.map(({bind, found, rest, twists, pivots, upright}) => ({
       upright: upright && r(upright.toArray()),
+      // from each bone up to the hips; a limb's lower bones should pass through its upper ones
+      chains: Object.fromEntries(['leftLowerLeg', 'leftUpperLeg', 'leftLowerArm', 'leftUpperArm', 'leftHand', 'head'].filter(k => found[k]).map(k => {
+        const names = [], top = within(found[k], found.hips) ? found.hips : null;
+        for (let b = found[k]; b && (top || b.isBone); b = b.parent) { names.push(tidy(b)); if (b === top) break; }
+        return [names[0], names.slice(1)];
+      })),
       bones: Object.fromEntries(Object.entries(found).flatMap(([k, b]) => {
-        const t = twistBelow(b), size = t && bind.has(t) && new Vector3().setFromMatrixScale(bind.get(t));
-        return [[k, joint(b, rest[k]?.scale, bind)], ...t ? [[k + 'Twist', joint(t, size, bind)]] : []];
+        const size = o => new Vector3().setFromMatrixScale(bind.get(o)), [, side, part] = k.match(/^(left|right)(.+)$/) || [], up = ABOVE[part] && found[side + ABOVE[part]];
+        // gap: how far a joint is from where the upper bone would carry it, in the room's units. Turning bones cannot close one
+        const gap = (o, up) => { if (!bind.has(o) || !bind.has(up)) return {}; const p = new Vector3().setFromMatrixPosition(bind.get(up).clone().invert().multiply(bind.get(o))); up.updateWorldMatrix(true, false); o.updateWorldMatrix(true, false); return {gap: +p.applyMatrix4(up.matrixWorld).distanceTo(new Vector3().setFromMatrixPosition(o.matrixWorld)).toFixed(4)}; };
+        const extra = (name, o) => o ? [[k + name, {...joint(o, size(o), bind), ...gap(o, b)}]] : [];
+        return [[k, {...joint(b, rest[k]?.scale, bind), ...up ? gap(b, up) : {}}], ...extra('Twist', twists[k]), ...pivots[k] !== twists[k] ? extra('Pivot', pivots[k]) : []];
       })),
     })),
   };
