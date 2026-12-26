@@ -16,11 +16,13 @@ These five need their credit lines kept with the project.
   Created by editing images from ColBase: Integrated Collections Database of the National Institutes for Cultural
   Heritage, Japan (https://colbase.nich.go.jp/collection_items/tnm/A-10471). Modified: cropped, resized, recompressed.
 
-- **Two rugs, the daybeds and the round table** (`rugrust`, `rugteal`, `daybed`, `roundtable`) from
+- **Two rugs, the daybeds, the round table, and the show room's chairs, sofa, tray tables and bar stools** (`rugrust`, `rugteal`,
+  `daybed`, `roundtable`, `loungechair`, `chesterfield`, `traytable`, `barstool`) from
   [Amazon Berkeley Objects](https://amazon-berkeley-objects.s3.amazonaws.com/index.html), licensed under
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Models: Amazon.com. Dataset: Matthieu Guillaumin, Thomas Dideriksen,
   Kenan Deng, Himanshu Arora (Amazon.com), Jasmine Collins and Jitendra Malik (UC Berkeley). Items B075Z99LGW, B075Z8Z377,
-  B075X4F578, B075Z8WD59. Modified: fewer triangles, textures resized, resized and tinted in the page.
+  B075X4F578, B075Z8WD59, B075X4N3J5, B07MJL5SZB, B07B7P51PW, B07MF1S4YM. Modified: fewer triangles, textures resized, resized and
+  tinted in the page; the chairs' and sofa's fabric made neutral grey first.
 
 ## Hanging scrolls
 

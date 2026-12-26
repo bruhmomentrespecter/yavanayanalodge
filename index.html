@@ -320,7 +320,7 @@ function soft(x,y,z,w,h,d,col,o={}){              // cushions, futons, upholster
 function limb(key,a,b,r0,r1,col,n=8){const A=new THREE.Vector3(...a),B=new THREE.Vector3(...b),d=B.clone().sub(A),L=d.length();
   add(key,new THREE.CylinderGeometry(r1,r0,L,n,1),new THREE.Matrix4().compose(A.add(B).multiplyScalar(.5),new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize()),new THREE.Vector3(1,1,1)),col)}
 // prop(model, placements, draw): draw() is the simple stand-in; each placement is [x,y,z,ry,w,h,d,tint] for the real one
-function prop(n,at,draw){tag='@'+n+':';draw();tag='';for(const [x,y,z,ry=0,w=1,h=1,d=1,col=0xffffff] of at)(REAL[n]??=[]).push({m:mat4(x,y,wz(x,z),0,ry,0,w,h,d),col,den:!!zone})}
+function prop(n,at,draw){const was=tag;tag=was+'@'+n+':';draw();tag=was;for(const [x,y,z,ry=0,w=1,h=1,d=1,col=0xffffff] of at)(REAL[n]??=[]).push({m:mat4(x,y,wz(x,z),0,ry,0,w,h,d),col,den:!!zone})}
 const insts=new Map();                            // instanced sets: geometry + material -> matrices, colours
 function inst(name,geo,mat,m,col){const plain=zone+name;name=zone+tag+name;let s=insts.get(name);if(!s)insts.set(name,s={geo:tag.startsWith('@oak')&&insts.get(plain)?.geo||geo(),mat,m:[],c:[]});m.elements[14]=wz(m.elements[12],m.elements[14]);s.m.push(m);s.c.push(col??0xffffff)}
 const FIG=[13,-6.86];                               // where the mannequin bows, at a cushion in the garden living room: x, z, (y)
@@ -765,13 +765,22 @@ tag='show:';inFinal(()=>{const [sx,sz,sr]=STAGE,ink=0x383848,coal=0x565668,velve
   for(let i=0;i<150;i++){const x=rr(.5,7),z=rr(.4,8.2),q=rr(.006,.014);led(rnd()<.5?neonB:neonV,x,2.995,z,q,.006,q)}
   // armchairs in an arc around the stage
   for(const a of [-146,-113,-67,-34].map(d=>d*PI/180)){const x=sx+Math.cos(a)*2.75,z=sz+Math.sin(a)*2.75,ry=PI/2-a,ux=Math.cos(a),uz=Math.sin(a);
-    box('lacquer',x,.07,z,.74,.06,.7,{ry,col:0x0b0b12});inst('glowB',cubeG,neonB,mat4(x,.045,z,0,ry,0,.8,.012,.76));soft(x,.1,z,.98,.36,.9,velvet,{ry,e:.24});soft(x+ux*.38,.22,z+uz*.38,1.02,.74,.26,plum,{ry,e:.28});for(const q of [-1,1])soft(x-uz*q*.46,.22,z+ux*q*.46,.17,.42,.82,plum,{ry,e:.3});
+    prop('loungechair',[[x,.02,z,Math.atan2(-ux,-uz),.88,.95,.88]],()=>{box('lacquer',x,.07,z,.74,.06,.7,{ry,col:0x0b0b12});inst('glowB',cubeG,neonB,mat4(x,.045,z,0,ry,0,.8,.012,.76));soft(x,.1,z,.98,.36,.9,velvet,{ry,e:.24});soft(x+ux*.38,.22,z+uz*.38,1.02,.74,.26,plum,{ry,e:.28});for(const q of [-1,1])soft(x-uz*q*.46,.22,z+ux*q*.46,.17,.42,.82,plum,{ry,e:.3})});
     block(x-.44,x+.44,z-.42,z+.42);seat(x,z,.44,[sx,1.35,sz])}
-  for(const [x,z] of [[2.05,3.05],[5.5,3.05]]){cyl('lacquer',x,.02,z,.2,.05,.46,{col:ink,n:20});cyl('lacquer',x,.48,z,.27,.27,.03,{col:0x0b0b12,n:32});ring(neonV,x,.475,z,.275,.007);for(const k of [-.08,.08])cyl('lacquer',x+k,.51,z,.025,.04,.13,{col:0xaab4e8});block(x-.25,x+.25,z-.25,z+.25)}
+  const glassM=lit(new THREE.MeshStandardMaterial({color:0xffffff,roughness:.12,metalness:.25})),
+    BOTTLES=[[[0,0],[.036,0],[.038,.01],[.038,.17],[.03,.2],[.014,.225],[.013,.285],[.016,.287],[.016,.3],[0,.3]],[[0,0],[.044,0],[.046,.01],[.046,.12],[.04,.145],[.015,.17],[.014,.215],[.021,.218],[.021,.25],[0,.25]],[[0,0],[.03,0],[.05,.03],[.052,.07],[.036,.12],[.014,.16],[.013,.23],[.02,.24],[.012,.27],[0,.275]]],
+    bottle=(i,x,y,z,k,col)=>inst('bottle'+i%3,()=>lathe(BOTTLES[i%3],16),glassM,mat4(x,y,z,0,0,0,1,k,1),col),
+    coupe=(x,y,z)=>inst('coupe',()=>lathe([[0,0],[.034,0],[.034,.004],[.005,.009],[.004,.085],[.02,.095],[.045,.12],[.048,.145],[.044,.143],[.04,.12],[0,.108]],20),glassM,mat4(x,y,z),0xc8d0ff),
+    tumbler=(x,y,z,col=0xc8d0ff)=>inst('tumbler',()=>lathe([[0,0],[.034,0],[.04,.09],[.037,.09],[.032,.05],[0,.05]],18),glassM,mat4(x,y,z),col);
+  for(const [x,z] of [[2.05,3.05],[5.5,3.05]]){prop('traytable',[[x,.02,z,x,.48,.5,.48]],()=>{cyl('lacquer',x,.02,z,.2,.05,.46,{col:ink,n:20});cyl('lacquer',x,.48,z,.24,.24,.03,{col:0x0b0b12,n:32})});coupe(x-.08,.505,z+.03);coupe(x+.07,.505,z-.07);block(x-.25,x+.25,z-.25,z+.25)}
   // booth sofa on the east side, bar on the west
-  box('lacquer',6.62,.08,1.75,.8,.08,2.3,{col:0x0b0b12});led(neonV,6.21,.06,1.75,.02,.02,2.3);for(const z of [1.2,2.3]){soft(6.6,.1,z,.86,.36,1.12,velvet,{e:.2});soft(6.92,.36,z,.26,.6,1.12,plum,{e:.26})}for(const [z,c] of [[.85,0x5a7cff],[2.65,0x9c5cf0]])soft(6.72,.46,z,.2,.36,.4,c,{e:.3,rz:.25});block(6.2,7.2,.6,2.95);seat(6.5,1.2,.44,[sx,1.2,sz]);seat(6.5,2.3,.44,[sx,1.2,sz]);
+  prop('chesterfield',[[6.68,.02,1.75,-PI/2,2.1,.84,.9]],()=>{box('lacquer',6.62,.08,1.75,.8,.08,2.1,{col:0x0b0b12});for(const z of [1.25,2.25]){soft(6.6,.1,z,.86,.36,1,velvet,{e:.2});soft(6.92,.36,z,.26,.6,1,plum,{e:.26})}});
+  block(6.2,7.2,.65,2.85);seat(6.5,1.35,.44,[sx,1.2,sz]);seat(6.5,2.15,.44,[sx,1.2,sz]);
+  for(const z of [1.1,2.1]){prop('barstool',[[1.66,.02,z,-PI/2+(z<2?-.12:.1),.5,1.06,.58]],()=>{cyl('lacquer',1.66,.02,z,.17,.03,.66,{col:ink,n:20});cyl('lacquer',1.66,.68,z,.2,.2,.08,{col:plum,n:24})});block(1.32,1.95,z-.27,z+.27)}
   box('lacquer',.98,.55,1.6,.5,1.06,2.1,{col:ink});box('lacquer',1,1.1,1.6,.64,.05,2.24,{col:0x0b0b12});led(neonB,1.3,1.06,1.6,.02,.02,2.2);led(neonV,1.24,.1,1.6,.02,.02,2.1);block(.4,1.32,.5,2.7);
-  for(const y of [1.45,1.85]){box('lacquer',.56,y,1.6,.2,.03,1.9,{col:0x0b0b12});led(neonB,.5,y+.022,1.6,.03,.012,1.84);for(let i=0;i<11;i++)cyl('lacquer',.58,y+.02,.75+i*.17,.036,.015,rr(.2,.3),{n:10,col:[0x6f8cff,0xb070ff,0x3cb4d8,0xd8dcff][i%4]})}
+  for(const y of [1.45,1.85]){box('lacquer',.56,y,1.6,.2,.03,1.9,{col:0x0b0b12});led(neonB,.5,y+.022,1.6,.03,.012,1.84);for(let i=0;i<11;i++)bottle(i+(y>1.6?1:0),.57,y+.02,.75+i*.17,rr(.9,1.1),[0x6f8cff,0xb070ff,0x3cb4d8,0xd8dcff,0xe0a050][(i*2+(y>1.6?1:0))%5])}
+  for(const z of [.75,.87,.99])tumbler(1.02,1.125,z);coupe(1.12,1.125,1.45);coupe(1.02,1.125,1.56);bottle(1,.95,1.125,2.4,1,0xe0a050);tumbler(1.1,1.125,2.3,0xe0a050);
+  inst('icebucket',()=>lathe([[0,0],[.075,0],[.1,.2],[.108,.205],[.108,.215],[.095,.212],[.07,.03],[0,.03]],28),glassM,mat4(1.02,1.125,1.95),0xd8dcf0);bottle(0,1.04,1.17,1.95,1,0x3cb48a)
   lamp(sx,2.6,sz,1.5,{c:VI});lamp(sx-.6,.5,sz-1.7,.5,{c:BL});lamp(1.3,1.7,2.4,.6,{c:BL});lamp(6.3,1.6,2.2,.6,{c:VI});lamp(3.8,2.5,3.2,.5,{c:BL});
 
   // stairs from the cliffside gallery to a closed door: the lower level is still to come
@@ -1283,7 +1292,7 @@ function start(d){setWeather(WX[d?.weather]?d.weather:'off');setTime(TIMES[d?.ti
   resize();renderer.shadowMap.needsUpdate=true;tick(.016);window.ready=true;$('fade').style.opacity=0;setTimeout(()=>{$('msg').textContent='';if(!moved)$('hint').style.opacity=1;setTimeout(dismiss,9000)},400);requestAnimationFrame(frame);busy=true;window.modelsReady=realThings().catch(e=>(console.info(e),[])).then(d=>{busy=false;return d})}
 /* ───────────── Real models and sky ─────────────
    Found with the CodePawl free 3D assets search; almost everything comes from Poly Haven (polyhaven.com) and is CC0.
-   Rugs, daybeds and the round table: Amazon Berkeley Objects, Amazon.com, CC BY 4.0. Hanging scrolls: National Museum of Asian Art, Smithsonian, CC0.
+   Rugs, daybeds, the round table and the show room's furniture: Amazon Berkeley Objects, Amazon.com, CC BY 4.0. Hanging scrolls: National Museum of Asian Art, Smithsonian, CC0.
    Four more need credit (details in CREDITS.md): "Sleeping Hermaphroditos" by LZ Creation, CC BY 4.0; "Aphrodite crouching at her bath (better)" by HoangHiepVu, CC BY 4.0;
    "Buddha" by Francesco Coldesina, CC BY 4.0; Hasegawa Tohaku's Pine Trees, edited from ColBase (colbase.nich.go.jp).
    The files in assets/ are slimmed copies (fewer triangles, WebP textures), so nothing is thinned out on the device.
@@ -1303,7 +1312,9 @@ const MODELS=[
   {n:'hermaphroditus',rough:.42,px:MOBILE?1536:3072,big:1},{n:'aphrodite',rough:.5,px:MOBILE?1024:2048,big:1},{n:'greek',rough:.6,big:1},{n:'buddha',rough:.7,big:1,tint:c=>c.setScalar(1.5)},
   {n:'ottoman',box:[1,1,1,0],col:1.5,tint:c=>c.lerp(new THREE.Color(.55,.42,.34),.45).multiplyScalar(2.6)},
   {n:'rugrust',box:[1,1,1,0],px:MOBILE?1024:2048,tint:c=>c.setRGB(.8,.56,.46)},{n:'rugteal',box:[1,1,1,0],px:MOBILE?1024:2048,tint:c=>c.setRGB(1.15,1.05,.88)},{n:'daybed',box:[1,1,1,0]},{n:'roundtable',box:[1,1,1,0],tint:c=>c.setRGB(.8,.62,.45)},
-  {n:'sidetable',box:[1,1,1,0],tint:c=>c.setRGB(.46,.34,.26)}];
+  {n:'sidetable',box:[1,1,1,0],tint:c=>c.setRGB(.46,.34,.26)},
+  // the show room is lit violet and blue, so its two fabrics are neutral in the file and coloured here, and warm wood and brass are cooled
+  {n:'loungechair',box:[1,1,1,0],tint:c=>c.setRGB(.85,.62,1.1),big:1},{n:'chesterfield',box:[1,1,1,0],tint:c=>c.setRGB(1,.5,.95),big:1},{n:'traytable',box:[1,1,1,0],tint:c=>c.setRGB(.8,1.2,3)},{n:'barstool',box:[1,1,1,0],tint:c=>c.setRGB(.5,.55,1.3)}];
 // photographed surfaces: mean colour of each picture (so the rooms keep the colours they were lit for), repeat, normal strength
 const SKINS={block:[[.2108,.1954,.1675],1,1.1],lime:[[.2579,.2319,.1865],1,1.1],plank:[[.0834,.0703,.0563],1,.9],cedar:[[.0659,.0315,.0219],1,.8],flag:[[.2355,.2191,.1875],1,1],tile:[[.0749,.0633,.0533],1,.9],
   plaster:[[.3622,.2887,.2324],1,1],roof:[[.1704,.1639,.1444],1,1.3],board:[[.0632,.061,.0556],1,1],tatami:[[.2766,.2264,.1189],1,1],ground:[[.3217,.237,.1068],2,1.2],cloth:[[.3976,.3976,.3976],2,.7],
