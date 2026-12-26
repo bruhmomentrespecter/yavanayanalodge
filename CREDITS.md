@@ -37,6 +37,12 @@ silk mounts marked * were drawn for this project, because the museum's photograp
 | [Spring mists over a riverside pavilion](https://asia.si.edu/object/F1915.26/), traditionally attributed to Ni Zan, China, Ming dynasty * | entrance corridor |
 | [White Herons](https://asia.si.edu/object/F1894.31/), Japan, Edo period | transition steps |
 
+## Over the library fire
+
+[*Nighthawks*](https://commons.wikimedia.org/wiki/File:Nighthawks_by_Edward_Hopper_1942.jpg), Edward Hopper, 1942, Art Institute of
+Chicago; picture from Wikimedia Commons. Reported as public domain in the United States because its copyright was not renewed. Hopper
+died in 1967, so it may still be protected in countries that count 70 years from the artist's death (until the end of 2037).
+
 ## Everything else
 
 The other models, surfaces and the sky come from [Poly Haven](https://polyhaven.com) under

@@ -1279,6 +1279,10 @@ async function realThings(){
   const plain=o=>{const g=o.geometry.clone().applyMatrix4(o.matrixWorld);for(const k of Object.keys(g.attributes))if(!['position','normal','uv'].includes(k))g.deleteAttribute(k);return g};
   const pines=async()=>{let t=await pics.loadAsync('assets/tex/pines.webp');if(MOBILE)t=fitTex(t,1536);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=ANI;const m=lit(new THREE.MeshStandardMaterial({map:t,roughness:.85}));
     for(const [o,part,i] of PINES){const u=o.geometry.attributes.uv;for(let k=0;k<4;k++)u.setXY(k,(i+k%2)/6,(k<2?1:0)*.5+(part?0:.5));u.needsUpdate=true;o.material=m}done.push('pines')};
+  // Edward Hopper's Nighthawks over the library fire, life size (1.524 x .841 m) in a dark frame; bare stone if it cannot be loaded
+  const nighthawks=async()=>{let t=await pics.loadAsync('assets/art/nighthawks.webp');if(MOBILE)t=fitTex(t,1024);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=ANI;const w=1.524,h=.841,f=.07,g=new THREE.Group(),wood=lit(new THREE.MeshStandardMaterial({color:0x2a1a10,roughness:.5})),gilt=lit(new THREE.MeshStandardMaterial({color:0x9a7434,roughness:.45}));
+    const bit=(m,x,y,sx,sy,d)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,d),m);o.position.set(x,y,d/2);g.add(o)};for(const q of [-1,1]){bit(wood,0,q*(h+f)/2,w+2*f,f,.05);bit(wood,q*(w+f)/2,0,f,h,.05);bit(gilt,0,q*(h/2-.004),w,.012,.036);bit(gilt,q*(w/2-.004),0,.012,h,.036)}
+    const o=new THREE.Mesh(new THREE.PlaneGeometry(w,h),lit(new THREE.MeshStandardMaterial({map:t,roughness:.6,color:new THREE.Color(1.5,1.5,1.5)})));o.position.z=.025;g.add(o);g.position.set(-6.262,1.42,3+DZ);g.rotation.y=-PI/2;g.visible=!wasHid;scene.add(g);done.push('nighthawks')};
   const hang=async([o,n])=>{let t=await pics.loadAsync(`assets/art/${n}.webp`);if(MOBILE)t=fitTex(t,1024);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=ANI;const k=/daruma|nizan|kenzan/.test(n)?1.8:1.3;o.material=lit(new THREE.MeshStandardMaterial({map:t,roughness:.85,color:new THREE.Color(k,k,k)}));done.push(n)};
   /* The mannequin is assets/models/bow.glb (figure.glb is the same one standing). Overwrite that file with any .glb to replace it for good, or use the button in the
      Rooms panel to try one from your own device (nothing is uploaded). It rests on the floor at its cushion; centimetres and odd
@@ -1395,7 +1399,7 @@ async function realThings(){
     put(T.geometry,bark,l.map((q,i)=>({m:q.m,c:new THREE.Color(1,.95,.84).multiplyScalar(.75+.25*H(i,3))})),false,true);put(L.geometry,tree,l.map(q=>({m:q.m,c:leafTint(new THREE.Color(q.col),'oak',1.5)})),false,true);
     for(const o of scene.children.filter(o=>o.userData.ph===n)){scene.remove(o);if(o.isInstancedMesh)o.dispose();else o.geometry.dispose()}renderer.shadowMap.needsUpdate=true;done.push(n)};
   const trees=[()=>oak('oak1'),()=>oak('oak2'),()=>sprigs('oak',maple),()=>sprigs('yew',pine)];
-  const queue=[...Object.keys(SKINS),pines,mannequin,...HUNG.map(q=>()=>hang(q)),...trees,...MODELS],worker=async()=>{for(let a;a=queue.shift();)try{await(typeof a==='function'?a():a.n?one(a):skin(a))}catch(e){console.info((a.n||String(a))+' not loaded, keeping the simple version',e)}};
+  const queue=[...Object.keys(SKINS),pines,mannequin,nighthawks,...HUNG.map(q=>()=>hang(q)),...trees,...MODELS],worker=async()=>{for(let a;a=queue.shift();)try{await(typeof a==='function'?a():a.n?one(a):skin(a))}catch(e){console.info((a.n||String(a))+' not loaded, keeping the simple version',e)}};
   await Promise.all(Array.from({length:MOBILE?3:5},worker));return done}
 
 const hot=window.claude?.hot;hot?.snapshot?.(()=>({x:sitting?.x??me.x,z:sitting?.z??me.z,yaw:me.yaw,pitch:me.pitch,time:timeName,weather}));
