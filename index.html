@@ -1275,6 +1275,8 @@ async function realThings(){
   /* The mannequin is assets/models/bow.glb (figure.glb is the same one standing). Overwrite that file with any .glb to replace it for good, or use the button in the
      Rooms panel to try one from your own device (nothing is uploaded). It rests on the floor at its cushion; centimetres and odd
      units are scaled, going by the longest side, so a kneeling or lying figure keeps its size.
+     A rigged model takes the mannequin's bow (js/retarget.js), skipping bones it lacks. One without a rig, or with a rig that cannot
+     be made out, stays as it was made. A model picked with the button may load nothing but itself: links inside it are refused.
      Heavy files are read piece by piece and only what is drawn is taken: shape keys, spare UV layers, unused images, clear shells and
      every clip not called idle stay on disk, and textures are shrunk one at a time to fit a memory budget. */
   const LIMIT=MOBILE?{tris:500000,tex:100e6,px:1024}:{tris:3000000,tex:320e6,px:2048};
@@ -1313,7 +1315,7 @@ async function realThings(){
     const js=new TextEncoder().encode(JSON.stringify(J)),jp=(4-js.length%4)%4,head=new DataView(new ArrayBuffer(20)),bh=new DataView(new ArrayBuffer(8));[0x46546c67,2,28+js.length+jp+at,js.length+jp,0x4e4f534a].forEach((v,k)=>head.setUint32(k*4,v,true));bh.setUint32(0,at,true);bh.setUint32(4,0x4e4942,true);
     const buf=await new Blob([head,js,' '.repeat(jp),bh,...parts]).arrayBuffer();
     let n=0;const bitmaps=new Map(),size=async b=>{const d=new DataView(await b.slice(0,65536).arrayBuffer()),u=k=>d.getUint16(k);if(d.getUint32(0)===0x89504e47)return [d.getUint32(16),d.getUint32(20)];if(u(0)===0xffd8)for(let k=2;k+9<d.byteLength;){const m=u(k);if(m>=0xffc0&&m<=0xffcf&&![0xffc4,0xffc8,0xffcc].includes(m))return [u(k+7),u(k+5)];k+=2+u(k+2)}return null};
-    let line=Promise.resolve();const bitmap=k=>{if(!bitmaps.has(k)){const p=line.then(async()=>{say(`Texture ${++n} of ${pics.size}`);const im=images[k],b=file.slice(im.o,im.o+im.l,im.t),o={premultiplyAlpha:'none',colorSpaceConversion:'none'},z=await size(b);
+    let line=Promise.resolve();const bitmap=k=>{if(!bitmaps.has(k)){const p=line.then(async()=>{say(`Texture ${++n} of ${pics.size}`);const im=images[k];if(!im)throw plainError('That model keeps its pictures in other files. Export a single .glb');const b=file.slice(im.o,im.o+im.l,im.t),o={premultiplyAlpha:'none',colorSpaceConversion:'none'},z=await size(b);
         const to=(w,h)=>{const q=Math.min(1,px/Math.max(w,h));return q<1?{...o,resizeWidth:Math.max(1,Math.round(w*q)),resizeHeight:Math.max(1,Math.round(h*q)),resizeQuality:'medium'}:o};
         if(z)return createImageBitmap(b,to(...z));const f=await createImageBitmap(b,o),q=to(f.width,f.height);if(q===o)return f;const g=await createImageBitmap(f,q);f.close();return g});line=p.catch(()=>{});bitmaps.set(k,p)}return bitmaps.get(k)};   // one at a time: a 4K picture needs 64 MB while it is being shrunk
     const W={33071:THREE.ClampToEdgeWrapping,33648:THREE.MirroredRepeatWrapping},plugin=parser=>({name:'slim',async loadTexture(k){const d=J.textures[k],q=J.samplers?.[d.sampler]||{},t=new THREE.Texture(await bitmap(src(k)));t.flipY=false;t.wrapS=W[q.wrapS]||THREE.RepeatWrapping;t.wrapT=W[q.wrapT]||THREE.RepeatWrapping;t.anisotropy=MOBILE?2:4;t.needsUpdate=true;parser.associations.set(t,{textures:k});return t}});
@@ -1324,14 +1326,16 @@ async function realThings(){
     const P=[['l','left'],['r','right']].map(([x,S])=>{const a=bones[find(x,S,1)],b=bones[find(x,S,0)];if(!a||!b)return null;const p=a.getWorldPosition(new THREE.Vector3()),d=b.getWorldPosition(new THREE.Vector3()).sub(p).normalize();return {a,d}});
     if(P.some(p=>!p||Math.abs(p.d.x)<.5||p.d.y<-.85||p.d.y>.35)||P[0].d.x*P[1].d.x>0||Math.abs(P[0].d.y-P[1].d.y)>.1)return;
     for(const {a,d} of P){const q=new THREE.Quaternion().setFromUnitVectors(d,new THREE.Vector3(Math.sign(d.x)*.2,-1,.04).normalize()),w=a.getWorldQuaternion(new THREE.Quaternion()),p=a.parent.getWorldQuaternion(new THREE.Quaternion()).invert();a.quaternion.copy(p.multiply(q).multiply(w))}body.updateMatrixWorld(true)}
-  const setFigure=async(file,say=()=>{},own=false)=>{const {buf,ext,plugin,info}=await slim(file,say),L=new GLTFLoader();L.register(plugin);
+  const setFigure=async(file,say=()=>{},own=false)=>{const {buf,ext,plugin,info}=await slim(file,say),shut=new THREE.LoadingManager();shut.setURLModifier(u=>{if(/^(blob|data):/.test(u))return u;throw plainError('That model links to other files. Export a single .glb')});const L=new GLTFLoader(shut);L.register(plugin);
     if(ext.includes('KHR_draco_mesh_compression')){const {DRACOLoader}=await import('three/addons/loaders/DRACOLoader.js');L.setDRACOLoader(new DRACOLoader().setWorkerLimit(1).setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/'))}
     if(ext.includes('EXT_meshopt_compression'))L.setMeshoptDecoder((await import('three/addons/libs/meshopt_decoder.module.js')).MeshoptDecoder);
     if(figure?.own){drop(figure);figure=null}   // never hold two heavy models at once
     let g;try{g=await L.parseAsync(buf,'')}finally{L.dracoLoader?.dispose()}say('Placing it');const root=new THREE.Group(),body=g.scene,seen=new Set();root.add(body);root.updateMatrixWorld(true);
     body.traverse(o=>{if(o.isLight||o.isCamera)o.visible=false;if(!o.isMesh)return;o.castShadow=o.receiveShadow=true;if(o.isSkinnedMesh)o.frustumCulled=false;for(const m of [].concat(o.material)){if(seen.has(m))continue;seen.add(m);if(m.transparent&&m.map&&m.opacity>.98){m.alphaTest=.3;m.depthWrite=true}if(m.isMeshStandardMaterial){m.envMap=envMap;lit(m,{env:!!envMap})}}});
-    const mixer=g.animations.length?new THREE.AnimationMixer(body):null;if(mixer){mixer.clipAction(g.animations[0]).play();mixer.update(0);root.updateMatrixWorld(true)}else armsDown(body);
-    const box=()=>new THREE.Box3().setFromObject(body,true);let b=box();const z=b.getSize(new THREE.Vector3()),h=Math.max(z.x,z.y,z.z);if(!(h>0&&h<1e6))throw plainError('There is nothing to show in that file');if(h<.7||h>2.6){root.scale.setScalar(h>70&&h<260?.01:1.72/h);root.updateMatrixWorld(true);b=box()}
+    const box=()=>new THREE.Box3().setFromObject(body,true),size=()=>{const z=box().getSize(new THREE.Vector3()),h=Math.max(z.x,z.y,z.z);if(!(h>0&&h<1e6))throw plainError('There is nothing to show in that file');if(h<.7||h>2.6){root.scale.setScalar(h>70&&h<260?.01:1.72/h);root.updateMatrixWorld(true)}};
+    let bow=null;if(own||!g.animations.length)try{const {poseFigure}=await import('./js/retarget.js');size();bow=poseFigure(root);if(own)info.bow=bow}catch(e){if(e.plain)throw e;console.info('bow not applied',e)}   // sized while standing, then bowed
+    const mixer=g.animations.length&&!bow?.ok?new THREE.AnimationMixer(body):null;if(bow?.ok);else if(mixer){mixer.clipAction(g.animations[0]).play();mixer.update(0);root.updateMatrixWorld(true)}else armsDown(body);
+    if(!bow?.ok)size();const b=box();
     root.position.set(-(b.min.x+b.max.x)/2,-b.min.y,-(b.min.z+b.max.z)/2);const stand=new THREE.Group();stand.add(root);stand.position.set(FIG[0],FIG[2],FIG[1]);stand.rotation.y=PI;stand.visible=!wasHid;
     if(figure)drop(figure);scene.add(stand);figure={root:stand,mixer,own,info};renderer.shadowMap.needsUpdate=true;if(own)console.info('figure',JSON.stringify(info));return info};
   const mannequin=async()=>{const q=await fetch('assets/models/bow.glb',{cache:'no-cache'});if(!q.ok)throw q.status;await setFigure(await q.blob());done.push('figure')};
