@@ -45,6 +45,17 @@ h1{font:500 clamp(22px,3.4vw,34px)/1.1 "Shippori Mincho",serif;margin:0}
 #swap{margin-top:10px;padding:8px 12px}
 #mute,#swap{width:100%;border:1px solid var(--line);border-radius:4px;margin-bottom:10px}
 #rig{position:fixed;z-index:1;top:calc(84px + var(--t));left:calc(14px + var(--l));min-height:44px;padding:0 14px;font-size:14px}
+#tuner{position:fixed;z-index:1;top:calc(66px + var(--t));right:calc(14px + var(--r));min-height:44px;padding:0 14px;font-size:14px}
+#tuner[aria-expanded=true]{background:var(--ink);color:var(--wood)}
+#tune{position:fixed;z-index:1;top:calc(116px + var(--t));right:calc(14px + var(--r));width:min(330px,calc(100vw - 28px));max-height:calc(100dvh - 128px - var(--t) - var(--b));overflow-y:auto;overscroll-behavior:contain;padding:6px 12px 10px;font-size:14px;background:#1d1512c0}
+@media(max-width:560px){body:has(#rig) #tune{top:calc(136px + var(--t));max-height:calc(100dvh - 148px - var(--t) - var(--b))}}
+#tuner[hidden],#tune[hidden]{display:none}
+#tune label{display:grid;grid-template-columns:6.6em 1fr 3em;gap:8px;align-items:center;min-height:38px}
+#tune input{width:100%;height:38px;margin:0;accent-color:var(--red);touch-action:none}
+#tune output{text-align:right;font-variant-numeric:tabular-nums}
+#tune div{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}
+#tune div button{min-height:44px;border:1px solid var(--line);border-radius:4px}
+@media(max-height:430px){#tune{padding:4px 12px 6px}#tune label{min-height:30px}#tune input{height:30px}#tune div{margin-top:2px}#tune div button{min-height:38px}}
 #folk{width:100%;min-height:44px;border:1px solid var(--line);border-radius:4px;margin-bottom:10px}
 #folk[aria-pressed=true]{background:var(--ink);color:var(--wood)}
 #folk[hidden],#mute[hidden],#swap[hidden]{display:none}
@@ -97,6 +108,8 @@ Promise.all([date({cache:'force-cache'}),date({method:'HEAD',cache:'no-store'})]
   <div id="rooms"></div>
   <button id="swap" hidden>Swap the bowing mannequin (.glb)</button><input id="file" type="file" hidden>
 </div>
+<button id="tuner" class="solid" aria-expanded="false" aria-controls="tune" hidden>Tune Pose</button>
+<div id="tune" class="solid" role="group" aria-label="Tune Pose" hidden></div>
 <div id="stick"><i aria-hidden="true"></i><button id="zoom" aria-pressed="false">Zoom</button><button id="crouch" aria-pressed="false">Crouch</button></div>
 <button id="sit" class="solid" hidden>Sit down</button>
 <button id="talk" class="solid" hidden>Talk</button>
@@ -1149,7 +1162,7 @@ const keys=new Set();
 addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey)return;if(speaking&&/^Digit[12]$/.test(e.code)){choose(+e.code[5]-1);return}if(/^Digit\d$/.test(e.code)){const n=+e.code[5]||10;go(ROOMS.find(r=>r.n===n));return}if(e.code==='Escape'){panel(false);hush()}if(e.code==='KeyT'&&!e.repeat){speaking?hush():greet(folkNear());dismiss();return}
   if((e.code==='KeyF'||e.code==='Space')&&!e.repeat&&!(e.code==='Space'&&e.target.closest?.('button'))){toggleSeat();dismiss();e.preventDefault();return}
   if((e.code==='KeyC'||e.code==='KeyZ')&&!e.repeat){e.code==='KeyC'?setCrouch(!low):setZoom(!closer);dismiss();return}
-  if(/^(Key[WASDQE]|Arrow)/.test(e.code)){if(e.target.closest?.('#panel')&&/Arrow/.test(e.code))return;keys.add(e.code);dismiss();if(/Arrow/.test(e.code))e.preventDefault()}if(e.key==='Shift')keys.add('Shift')});
+  if(/^(Key[WASDQE]|Arrow)/.test(e.code)){if(e.target.closest?.('#panel,#tune')&&/Arrow/.test(e.code))return;keys.add(e.code);dismiss();if(/Arrow/.test(e.code))e.preventDefault()}if(e.key==='Shift')keys.add('Shift')});
 addEventListener('keyup',e=>{keys.delete(e.code);if(e.key==='Shift')keys.delete('Shift')});addEventListener('blur',()=>keys.clear());
 
 /* ───────────── Resize, bloom, loop ───────────── */
@@ -1216,6 +1229,29 @@ $('folk').onclick=()=>setFolk(!folkOn);$('talk').onclick=()=>greet(folkNear());$
 
 let figure=null;                                   // {root, mixer} of the mannequin or its replacement
 const DEBUG=new URLSearchParams(location.search).get('debug')==='1';
+async function copyText(text){try{await navigator.clipboard.writeText(text);return true}
+  catch{const a=document.createElement('textarea');a.value=text;a.readOnly=true;a.style.cssText='position:fixed;top:0;left:0;opacity:0;font-size:16px;-webkit-user-select:text;user-select:text';document.body.append(a);a.focus();a.setSelectionRange(0,text.length);const ok=document.execCommand('copy');a.remove();return ok}}
+/* Tune Pose: sliders that bend the bow's joints more or less, on the figure in the garden living room. Nothing leaves the page. */
+const tune=(()=>{
+  const S=[['hips','Hips Tilt',-45,45],['thigh','Thigh Bend',-60,60],['spread','Thigh Spread',-20,30],['knee','Knee Bend',-80,40],['spine','Spine Curve',-40,40]],box=$('tune'),b=$('tuner'),v=new THREE.Vector3();
+  box.innerHTML=S.map(([k,n,lo,hi])=>`<label>${n}<input type="range" id="tune-${k}" min="${lo}" max="${hi}" step="1" value="0"><output for="tune-${k}">0°</output></label>`).join('')+'<div><button id="tune-reset">Reset</button><button id="tune-copy">Copy Pose</button></div>';
+  const inputs=S.map(([k])=>$('tune-'+k)),show=()=>inputs.forEach(i=>{i.nextElementSibling.textContent=(i.value>0?'+':'')+i.value+'°'}),offsets=()=>Object.fromEntries(S.map(([k],i)=>[k,+inputs[i].value]));
+  // lowest point of the figure; while a slider moves only some of a heavy figure's points are looked at, and all of them once it rests
+  const lowest=(root,most)=>{const l=[];let n=0,y=Infinity;root.traverse(o=>{if(o.isMesh&&o.visible){l.push(o);n+=o.geometry.attributes.position.count}});const step=Math.max(1,Math.ceil(n/most));
+    for(const o of l)for(let i=0,c=o.geometry.attributes.position.count;i<c;i+=step){o.getVertexPosition(i,v).applyMatrix4(o.matrixWorld);if(v.y<y)y=v.y}return y};
+  let due=0,rest=0,lib=null;
+  const apply=async settled=>{lib??=await import('./js/retarget.js');const f=figure;if(!f?.bowed)return;const o=offsets();
+    // the mannequin holds its bow, and breathes, by a clip of its own: that stops while it is tuned and comes back at 0
+    if(f.mixer){f.mixer.stopAllAction();f.mixer=null}const {debug}=lib.poseFigure(f.body,{pose:lib.tunePose(lib.BOW,o),debug:DEBUG&&settled});if(debug)f.debug={...f.debug,...debug};if(settled&&f.idle&&!Object.values(o).some(Boolean)){f.mixer=f.idle.mixer;f.idle.play();f.mixer.update(0);f.root.updateMatrixWorld(true)}
+    const y=lowest(f.root,settled?Infinity:4000);if(Number.isFinite(y)){f.body.position.y+=f.root.position.y-y;f.root.updateMatrixWorld(true)}if(settled||!MOBILE)renderer.shadowMap.needsUpdate=true};
+  const change=()=>{show();if(!due)due=requestAnimationFrame(()=>{due=0;apply(false)});clearTimeout(rest);rest=setTimeout(()=>{if(due){cancelAnimationFrame(due);due=0}apply(true)},180)};
+  const open=o=>{box.hidden=!o;b.setAttribute('aria-expanded',o)},zero=()=>{for(const i of inputs)i.value=0;show()};
+  for(const i of inputs)i.oninput=change;b.onclick=()=>open(box.hidden);$('tune-reset').onclick=()=>{zero();change()};
+  let back;$('tune-copy').onclick=async()=>{const c=$('tune-copy');lib??=await import('./js/retarget.js');const ok=await copyText(JSON.stringify(lib.tunePose(lib.BOW,offsets()),null,1));c.textContent=ok?'Copied':'Copying is blocked here';clearTimeout(back);back=setTimeout(()=>{c.textContent='Copy Pose'},2500)};
+  // the button is there while the figure is close by
+  return {near(){const on=!!figure?.bowed&&!inDen(me.z)&&Math.abs(me.y-FIG[2])<1.5&&Math.hypot(me.x-FIG[0],me.z-FIG[1])<7;if(b.hidden===on){b.hidden=!on;if(!on)open(false)}},
+    fresh(){clearTimeout(rest);cancelAnimationFrame(due);due=0;zero()}};
+})();
 function tick(dt){
   atY=me.y;const den=inDen(me.z),deep=den&&me.z<5,hid=den&&me.z<-.6,seen=den||(me.y<-1&&me.z>8&&me.x>-3&&me.x<10);
   if(deep!==wasDeep||seen!==wasSeen||hid!==wasHid){wasDeep=deep;wasHid=hid;wasSeen=seen;for(const o of scene.children)if(o.userData.den)o.visible=seen;else if(!o.isLight&&o!==sun.target)o.visible=!hid;sun.intensity=deep?0:TIMES[timeName].sun*WX[weather].sun;setFog(deep)}
@@ -1234,7 +1270,7 @@ function tick(dt){
   U.showA.value.setRGB(.16+.2*sa,.3-.08*sa,1).multiplyScalar(2.7);U.showB.value.setRGB(.55+.22*sb,.14,.95-.1*sb).multiplyScalar(2.7);neonB.color.setRGB(.06+.14*sa,.24-.1*sa,1.75);neonV.color.setRGB(.55+.35*sb,.05,1.45);
   const sn=sitting||pick%4||seatNear();if(sn!==true&&typeof sn==='object'||sn===null){const on=!!sn;if(on!==seatOn||!!sitting!==seatedOn){seatOn=on;seatedOn=!!sitting;$('sit').hidden=!on;$('sit').textContent=(sitting?'Stand up':'Sit down')+(document.body.classList.contains('touch')?'':' (F)')}}
   const fl=.82+.18*noise(t*7,1)+.12*Math.sin(t*13);
-  folkTick(dt);rainAt(dt);if(figure?.mixer&&figure.root.visible&&Math.hypot(me.x-FIG[0],me.z-FIG[1])<40)figure.mixer.update(dt);
+  tune.near();folkTick(dt);rainAt(dt);if(figure?.mixer&&figure.root.visible&&Math.hypot(me.x-FIG[0],me.z-FIG[1])<40)figure.mixer.update(dt);
   if(pick--<=0){pick=8;mixSound();const vis=(den?denLamps:lamps).map(q=>({q,d:Math.hypot(q.x-me.x,q.z-me.z,den?q.y-me.y-1.5:0)/Math.sqrt(q.i)})).filter(o=>o.d<13).sort((a,b)=>a.d-b.d).filter(o=>den?o.q.cell===-1||o.q.cell===denCell(me.x,me.z):los(me.x,me.z,o.q.x,o.q.z)).slice(0,spots.length).map(o=>o.q);
     for(const p of spots){const u=p.userData;u.want=vis.includes(u.l)}for(const q of vis)if(!spots.some(p=>p.userData.l===q)){const p=spots.find(p=>!p.userData.want&&p.userData.k<.02);if(p){p.userData.l=q;p.userData.want=true;p.position.set(q.x,q.y-.1,q.z);p.color.set(q.c||0xffbd84)}}}
   for(const p of spots){const u=p.userData;u.k+=((u.want?1:0)-u.k)*(1-Math.exp(-dt*5));p.intensity=u.l?u.k*u.l.i*lampBase*3.2*(u.l.fire?fl*1.3:1):0}
@@ -1389,12 +1425,11 @@ async function realThings(){
     const mixer=g.animations.length&&!bow?.ok?new THREE.AnimationMixer(body):null;if(bow?.ok);else if(mixer){mixer.clipAction(g.animations[0]).play();mixer.update(0);root.updateMatrixWorld(true)}else armsDown(body);
     if(!bow?.ok)size();const b=box();
     root.position.set(-(b.min.x+b.max.x)/2,-b.min.y,-(b.min.z+b.max.z)/2);const stand=new THREE.Group();stand.add(root);stand.position.set(FIG[0],FIG[2],FIG[1]);stand.rotation.y=PI;stand.visible=!wasHid;
-    if(figure)drop(figure);scene.add(stand);figure={root:stand,mixer,own,info,debug:rigDebug};renderer.shadowMap.needsUpdate=true;if(own)console.info('figure',JSON.stringify(info));return info};
+    if(figure)drop(figure);scene.add(stand);figure={root:stand,body:root,bowed:!!bow?.ok||!own,idle:mixer&&{mixer,play:()=>mixer.clipAction(g.animations[0]).reset().play()},mixer,own,info,debug:rigDebug};tune.fresh();renderer.shadowMap.needsUpdate=true;if(own)console.info('figure',JSON.stringify(info));return info};
   const mannequin=async()=>{const q=await fetch('assets/models/bow.glb',{cache:'no-cache'});if(!q.ok)throw q.status;await setFigure(await q.blob());done.push('figure')};
   if(DEBUG){   // ?debug=1: copy what the bow made of the current figure's rig, to paste into a bug report. Nothing is sent or logged
     const b=document.createElement('button');b.id='rig';b.className='solid';b.textContent='Copy Pose Debug';document.body.append(b);let back;const tell=t=>{b.textContent=t;clearTimeout(back);back=setTimeout(()=>{b.textContent='Copy Pose Debug'},2500)};
-    b.onclick=async()=>{if(!figure?.debug)return tell('Swap in a .glb first');const text=JSON.stringify(figure.debug,null,1);try{await navigator.clipboard.writeText(text);tell('Copied')}
-      catch{const a=document.createElement('textarea');a.value=text;a.readOnly=true;a.style.cssText='position:fixed;top:0;left:0;opacity:0;font-size:16px;-webkit-user-select:text;user-select:text';document.body.append(a);a.focus();a.setSelectionRange(0,text.length);const ok=document.execCommand('copy');a.remove();tell(ok?'Copied':'Copying is blocked here')}}}
+    b.onclick=async()=>{if(!figure?.debug)return tell('Swap in a .glb first');const text=JSON.stringify(figure.debug,null,1);tell(await copyText(text)?'Copied':'Copying is blocked here')}}
   const label=$('swap').textContent;$('swap').hidden=false;$('swap').onclick=()=>$('file').click();
   $('file').onchange=async()=>{const f=$('file').files[0];if(!f||$('swap').disabled)return;const say=t=>{$('swap').textContent=t};say('Reading '+f.name);$('swap').disabled=true;busy=true;
     try{await setFigure(f,say,true);say(label);panel(false);place({at:[FIG[0]+1.5,FIG[1]-2.4],to:[FIG[0],FIG[2]+.7,FIG[1]]})}
