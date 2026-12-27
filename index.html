@@ -1288,7 +1288,7 @@ function tick(dt){
   composer?composer.render(dt):renderer.render(scene,camera)}
 const fromHash=()=>ROOMS.find(r=>'#'+r.id===location.hash);
 addEventListener('hashchange',()=>{const r=fromHash();if(r)go(r)});
-function start(d){setWeather(WX[d?.weather]?d.weather:'off');setTime(TIMES[d?.time]?d.time:'day');if(d&&Number.isFinite(d.x)){Object.assign(me,{x:d.x,z:d.z,yaw:d.yaw,pitch:d.pitch});me.y=floorY(me.x,me.z)}else place(fromHash()||ROOMS[0]);
+function start(d){setWeather(WX[d?.weather]?d.weather:'off');setTime(TIMES[d?.time]?d.time:'day');if(d&&Number.isFinite(d.x)){Object.assign(me,{x:d.x,z:d.z,yaw:d.yaw,pitch:d.pitch});me.y=floorY(me.x,me.z)}else place(fromHash()||byId('entrance'));
   resize();renderer.shadowMap.needsUpdate=true;tick(.016);window.ready=true;$('fade').style.opacity=0;setTimeout(()=>{$('msg').textContent='';if(!moved)$('hint').style.opacity=1;setTimeout(dismiss,9000)},400);requestAnimationFrame(frame);busy=true;window.modelsReady=realThings().catch(e=>(console.info(e),[])).then(d=>{busy=false;return d})}
 /* ───────────── Real models and sky ─────────────
    Found with the CodePawl free 3D assets search; almost everything comes from Poly Haven (polyhaven.com) and is CC0.

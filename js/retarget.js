@@ -438,24 +438,40 @@ export function poseFigure(root, opts = {}) {
 /** A bone's name as it may be shown: without anything that looks like a path. */
 export const boneName = b => nameOf(b).split(/[\\/|]/).pop().slice(0, 80);
 
+/** The bones that really hold skin: some point of a mesh follows them by more than a trace. */
+function holding(root, least = .05) {
+  const out = new Set();
+  root.traverse(o => {
+    const {skinIndex: at, skinWeight: w} = o.isSkinnedMesh ? o.geometry.attributes : {};
+    if (!at || !w) return;
+    const on = new Uint8Array(o.skeleton.bones.length);
+    for (let i = 0; i < at.count; i++) for (let c = 0; c < 4; c++) if (w.getComponent(i, c) > least) on[at.getComponent(i, c)] = 1;
+    o.skeleton.bones.forEach((b, i) => { if (b && on[i]) out.add(b); });
+  });
+  return out;
+}
+
 /** What hangs from the pelvis and is no part of the body as posed: neither a bone the pose turns, nor on the way to one, nor a lone helper.
-    loose: all such bones, to be left out when looking for what the figure stands on. chains: the unbranched runs of three joints or more
-    among them, [{bones, tip, rest}]; tip is an end marker after the last bone, if there is one, and rest each bone's turn on its parent. */
+    loose: all such bones with everything below them, to be left out when looking for what the figure stands on.
+    chains: those that can swing, [{bones, tip, rest}]: from each topmost bone that holds skin, the longest way down through such bones, if it
+    has three joints or more. Shorter side branches just go along. Bones no skin follows, and anything called skirt, never swing.
+    tip is a bone after the last one, if there is any, and rest each bone's turn on its parent. */
 export function looseBones(root, {map} = {}) {
   const rigs = groupsOf(root).map(g => readRig(g, map)), body = new Set(rigs.flatMap(g => [g.found, g.twists, g.pivots].flatMap(o => Object.values(o))));
-  const loose = new Set(), chains = [], seen = new Set(), below = b => b.children.filter(c => c.isBone), marker = b => !below(b).length && /(^|[^a-z])(end|nub)$/i.test(nameOf(b));
-  const joints = b => below(b).filter(c => !marker(c)), long = b => 1 + Math.max(0, ...joints(b).map(long)), leads = b => body.has(b) || below(b).some(leads);
-  const runs = first => {
-    const bones = [first];
-    for (let last = first; ;) {
-      const next = joints(last), on = next.length > 1 ? next.filter(b => joints(b).length) : next;   // a single bone beside the chain is a helper
-      if (on.length !== 1) {
-        if (bones.length > 2) chains.push({bones, tip: next.length ? null : below(last).find(marker) || null, rest: bones.map(b => restTurn(b, rigs))});
-        on.forEach(runs);
-        return;
-      }
-      bones.push(last = on[0]);
-    }
+  const loose = new Set(), chains = [], seen = new Set(), skin = holding(root), below = b => b.children.filter(c => c.isBone), marker = b => !below(b).length && /(^|[^a-z])(end|nub)$/i.test(nameOf(b));
+  const long = b => 1 + Math.max(0, ...below(b).filter(c => !marker(c)).map(long)), leads = b => body.has(b) || below(b).some(leads), skirt = b => /^skirt/.test(readName(nameOf(b)).key);
+  const reach = l => l.slice(1).reduce((s, b) => s + b.position.length(), 0);
+  // the way down with the most joints, the longer one if two have as many; it ends at the last bone that holds skin
+  const path = b => {
+    if (skirt(b)) return [];
+    const on = below(b).map(path).filter(l => l.length).sort((p, q) => q.length - p.length || reach(q) - reach(p))[0];
+    return on ? [b, ...on] : skin.has(b) ? [b] : [];
+  };
+  const hang = b => {
+    if (skirt(b)) return;
+    if (!skin.has(b)) { below(b).forEach(hang); return; }   // only a holder: what it carries is looked at one by one
+    const bones = path(b), last = bones.at(-1);
+    if (bones.length > 2) chains.push({bones, tip: below(last)[0] || null, rest: bones.map(b => restTurn(b, rigs))});
   };
   const search = b => {
     if (seen.has(b)) return;
@@ -463,7 +479,7 @@ export function looseBones(root, {map} = {}) {
     for (const c of below(b)) {
       if (body.has(c)) continue;
       if (leads(c)) search(c);   // a second pelvis bone, or a joint that carries a leg
-      else if (long(c) > 1) { c.traverse(o => o.isBone && loose.add(o)); runs(c); }
+      else if (long(c) > 1) { c.traverse(o => o.isBone && loose.add(o)); hang(c); }
     }
   };
   for (const g of rigs) if (g.found.hips) search(g.found.hips);

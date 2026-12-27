@@ -15,6 +15,7 @@ import {boneName, looseBones} from './retarget.js';
 const DROOP = .35;               // how far gravity turns each segment from its rest direction towards straight down
 const LIMIT = 40 * Math.PI / 180;   // the most a joint bends from rest; only the floor may ask for more
 const SPEED = 7;                 // of the spring, 1/s: about four fifths of a second to settle
+const SHORT = .005;              // metres: a shorter segment has no direction to speak of, and stays stiff
 const MARGIN = .02, THICKEST = .1;  // metres kept between a segment's middle and the floor: its own thickness, within these
 const DOWN = new Vector3(0, -1, 0), clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
@@ -62,15 +63,33 @@ function thickness(root, bone, line, length) {
   return far[Math.floor(far.length * .8)] || 0;
 }
 
+/** How far along a bone's segment the skin held by it and by some bones after it goes, in the bone's own units. */
+function skinEnd(root, bone, after, line) {
+  const v = new Vector3(), ks = [bone, ...after];
+  let end = 0;
+  root.traverse(o => {
+    const k = o.isSkinnedMesh ? o.skeleton.bones.indexOf(bone) : -1, held = k < 0 ? null : holderOf(o);
+    if (!held) return;
+    const toBone = o.skeleton.boneInverses[k].clone().multiply(o.bindMatrix), P = o.geometry.attributes.position, ours = o.skeleton.bones.map(b => ks.includes(b));
+    for (let i = 0; i < held.length; i++) if (ours[held[i]]) end = Math.max(end, v.fromBufferAttribute(P, i).applyMatrix4(toBone).dot(line) || 0);
+  });
+  return end;
+}
+
 export function springsFor(root, opts) {
   const {chains, loose} = looseBones(root, opts);
-  const list = chains.map(({bones, tip, rest}) => ({clamped: false, joints: bones.map((bone, i) => {
+  root.updateWorldMatrix(true, true);
+  const list = chains.map(({bones, tip, rest}) => ({clamped: false, bones, joints: bones.map((bone, i) => {
     // the last bone has no joint after it to say where it ends: it goes on as the one before did
     const next = bones[i + 1] || tip, arm = next ? next.position.clone() : bone.position.clone().applyQuaternion(rest[i].clone().invert());
-    const length = arm.length(), line = length > 0 ? arm.normalize() : new Vector3(0, 1, 0);
+    const length = arm.length();
+    if (!(length * new Vector3().setFromMatrixScale(bone.matrixWorld).x >= SHORT)) { bone.quaternion.copy(rest[i]); return null; }   // also when it is not a number
+    const line = arm.divideScalar(length);
     return {bone, rest: rest[i], line, length, thick: thickness(root, bone, line, length), dir: null, speed: new Vector3(), clamped: false};
-  })}));
-  const parentTurn = new Quaternion(), turn = new Quaternion(), swing = new Quaternion(), at = new Vector3(), scale = new Vector3(), was = new Vector3(), goal = new Vector3(), straight = new Vector3(), off = new Vector3(), pull = new Vector3(), flat = new Vector3();
+  }).filter(Boolean)})).filter(c => c.joints.length);
+  // the last segment that swings reaches as far as the skin does, so that what lies beyond it on stiff bones stays off the floor too
+  for (const {bones, joints} of list) { const j = joints.at(-1); j.length = Math.max(j.length, skinEnd(root, j.bone, bones.slice(bones.indexOf(j.bone) + 1), j.line)); }
+  const parentTurn = new Quaternion(), turn = new Quaternion(), swing = new Quaternion(), at = new Vector3(), scale = new Vector3(), was = new Vector3(), goal = new Vector3(), straight = new Vector3(), off = new Vector3(), next = new Quaternion(), pull = new Vector3(), flat = new Vector3();
 
   /** Turns dir so that it is no more than angle away from the direction given. */
   const within = (dir, from, angle) => { const a = from.angleTo(dir); if (a > angle) dir.copy(from).applyQuaternion(swing.setFromUnitVectors(from, dir).slerp(turn.identity(), 1 - angle / a)); return dir; };
@@ -89,6 +108,7 @@ export function springsFor(root, opts) {
     flat.set(dir.x, 0, dir.z);
     if (flat.lengthSq() < .0025) flat.set(straight.x, 0, straight.z);
     if (flat.lengthSq() < .0025) flat.set(0, 0, -1).applyQuaternion(root.getWorldQuaternion(turn)).setY(0);   // hangs straight down: to the back
+    if (flat.lengthSq() < .0025) flat.set(0, 0, -1);
     dir.copy(flat.normalize()).multiplyScalar(Math.cos(steep)).setY(-Math.sin(steep));
     return true;
   };
@@ -105,7 +125,9 @@ export function springsFor(root, opts) {
         bone.updateWorldMatrix(false, false);
         at.setFromMatrixPosition(bone.matrixWorld);
         const held = parentTurn.clone().multiply(j.rest);   // the bone's turn if its joint were stiff
-        straight.copy(j.line).applyQuaternion(held).normalize();
+        straight.copy(j.line).applyQuaternion(held);
+        if (!(straight.lengthSq() > .5) || !Number.isFinite(at.y)) return;   // the parent has no usable turn: leave this one be
+        straight.normalize();
         const steep = steepest(joints, i, at.y - floor);
         goal.copy(straight).applyQuaternion(swing.setFromUnitVectors(straight, DOWN).slerp(turn.identity(), 1 - DROOP));
         within(goal, straight, LIMIT);
@@ -122,7 +144,9 @@ export function springsFor(root, opts) {
           speed.addScaledVector(old, -speed.dot(old));   // along the segment there is nowhere to go
           if (was.distanceTo(old) > .01 * dt) moving = true;   // about half a degree a second
         }
-        bone.quaternion.copy(parentTurn.invert().multiply(swing.setFromUnitVectors(straight, j.dir)).multiply(held)).normalize();
+        next.copy(parentTurn.invert().multiply(swing.setFromUnitVectors(straight, j.dir)).multiply(held)).normalize();
+        if (!(Math.abs(next.length() - 1) < .01)) { next.copy(j.rest); j.dir = null; speed.set(0, 0, 0); }   // never let a bad number into the figure
+        bone.quaternion.copy(next);
         bone.updateMatrix(); bone.updateWorldMatrix(false, false);
       });
       joints[0].bone.updateMatrixWorld(true);
@@ -134,7 +158,7 @@ export function springsFor(root, opts) {
     loose, count: list.length,
     settle: floor => { run(0, floor, true); },
     step: (dt, floor) => list.length > 0 && dt > 0 && run(Math.min(dt, 1 / 30), floor, false),
-    /** For the debug copy: the bones by name, and which of them the floor is holding up now. */
-    report: () => list.map(c => ({bones: c.joints.map(j => boneName(j.bone)), floorClamped: c.clamped, clampedBones: c.joints.filter(j => j.clamped).map(j => boneName(j.bone))})),
+    /** For the debug copy: the bones by name, those too short to swing, and which of them the floor is holding up now. */
+    report: () => list.map(c => ({bones: c.bones.map(boneName), stiffBones: c.bones.filter(b => !c.joints.some(j => j.bone === b)).map(boneName), floorClamped: c.clamped, clampedBones: c.joints.filter(j => j.clamped).map(j => boneName(j.bone))})),
   };
 }
