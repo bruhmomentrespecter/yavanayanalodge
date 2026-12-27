@@ -1238,6 +1238,9 @@ $('folk').onclick=()=>setFolk(!folkOn);$('talk').onclick=()=>greet(folkNear());$
 
 let figure=null;                                   // {root, mixer} of the mannequin or its replacement
 const DEBUG=new URLSearchParams(location.search).get('debug')==='1';
+// The files in js/ are asked for by version, because a browser may hold on to an old one for a while after an update, and an old one beside
+// a new one does not work. Raise the number whenever a file in js/ changes.
+const script=n=>import(`./js/${n}.js?v=22`);
 async function copyText(text){try{await navigator.clipboard.writeText(text);return true}
   catch{const a=document.createElement('textarea');a.value=text;a.readOnly=true;a.style.cssText='position:fixed;top:0;left:0;opacity:0;font-size:16px;-webkit-user-select:text;user-select:text';document.body.append(a);a.focus();a.setSelectionRange(0,text.length);const ok=document.execCommand('copy');a.remove();return ok}}
 /* Tune Pose: sliders that bend the bow's joints more or less, on the figure in the garden living room. Nothing leaves the page. */
@@ -1246,7 +1249,7 @@ const tune=(()=>{
   box.innerHTML=S.map(([k,n,lo,hi])=>`<label>${n}<input type="range" id="tune-${k}" min="${lo}" max="${hi}" step="1" value="0"><output for="tune-${k}">0°</output></label>`).join('')+'<div><button id="tune-reset">Reset</button><button id="tune-copy">Copy Pose</button></div>';
   const inputs=S.map(([k])=>$('tune-'+k)),show=()=>inputs.forEach(i=>{i.nextElementSibling.textContent=(i.value>0?'+':'')+i.value+'°'}),offsets=()=>Object.fromEntries(S.map(([k],i)=>[k,+inputs[i].value]));
   let due=0,rest=0,lib=null;
-  const apply=async settled=>{lib??=await import('./js/retarget.js');const f=figure;if(!f?.bowed)return;const o=offsets();
+  const apply=async settled=>{lib??=await script('retarget');const f=figure;if(!f?.bowed)return;const o=offsets();
     // the mannequin holds its bow, and breathes, by a clip of its own: that stops while it is tuned and comes back at 0
     if(f.mixer){f.mixer.stopAllAction();f.mixer=null}const {debug}=lib.poseFigure(f.body,{pose:lib.tunePose(lib.BOW,o),debug:DEBUG&&settled});if(debug)f.debug={...f.debug,...debug};if(settled&&f.idle&&!Object.values(o).some(Boolean)){f.mixer=f.idle.mixer;f.idle.play();f.mixer.update(0);f.root.updateMatrixWorld(true)}
     // back on the floor; while a slider moves only some of a heavy figure's points are looked at, and all of them once it rests
@@ -1254,7 +1257,7 @@ const tune=(()=>{
   const change=()=>{show();if(!due)due=requestAnimationFrame(()=>{due=0;apply(false)});clearTimeout(rest);rest=setTimeout(()=>{if(due){cancelAnimationFrame(due);due=0}apply(true)},180)};
   const open=o=>{box.hidden=!o;b.setAttribute('aria-expanded',o)},zero=()=>{for(const i of inputs)i.value=0;show()};
   for(const i of inputs)i.oninput=change;b.onclick=()=>open(box.hidden);$('tune-reset').onclick=()=>{zero();change()};
-  let back;$('tune-copy').onclick=async()=>{const c=$('tune-copy');lib??=await import('./js/retarget.js');const ok=await copyText(JSON.stringify(lib.tunePose(lib.BOW,offsets()),null,1));c.textContent=ok?'Copied':'Copying is blocked here';clearTimeout(back);back=setTimeout(()=>{c.textContent='Copy Pose'},2500)};
+  let back;$('tune-copy').onclick=async()=>{const c=$('tune-copy');lib??=await script('retarget');const ok=await copyText(JSON.stringify(lib.tunePose(lib.BOW,offsets()),null,1));c.textContent=ok?'Copied':'Copying is blocked here';clearTimeout(back);back=setTimeout(()=>{c.textContent='Copy Pose'},2500)};
   // the button is there while the figure is close by
   return {near(){const on=!!figure?.bowed&&!inDen(me.z)&&Math.abs(me.y-FIG[2])<1.5&&Math.hypot(me.x-FIG[0],me.z-FIG[1])<7;if(b.hidden===on){b.hidden=!on;if(!on)open(false)}},
     fresh(){clearTimeout(rest);cancelAnimationFrame(due);due=0;zero()}};
@@ -1367,7 +1370,7 @@ async function realThings(){
     const uses=k=>J.nodes.filter(n=>n.mesh===k).length;for(const n of J.nodes||[])if(n.weights&&n.mesh!==undefined){const m=J.meshes[n.mesh],own={...m,weights:n.weights,...m.extras&&{extras:structuredClone(m.extras)}};if(uses(n.mesh)>1){own.primitives=structuredClone(m.primitives);n.mesh=J.meshes.push(own)-1}else J.meshes[n.mesh]=own}
     const live=new Set(),walk=i=>{const n=J.nodes[i];if(n.mesh!==undefined)live.add(n.mesh);(n.children||[]).forEach(walk)};(J.scenes?.[J.scene||0]?.nodes||[]).forEach(walk);
     // names of the shape keys that a rule somewhere in the file ties to a bone. Extras of the whole file are moved to the scene, where they can be found
-    const driven=new Set();if(JSON.stringify([J.extras,J.asset?.extras,J.scenes,J.nodes,(J.meshes||[]).map(m=>[m.extras,m.primitives.map(p=>p.extras)])]).includes('jcmDrivers')){const {jcmRules}=await import('./js/retarget.js'),S=J.scenes?.[J.scene||0];
+    const driven=new Set();if(JSON.stringify([J.extras,J.asset?.extras,J.scenes,J.nodes,(J.meshes||[]).map(m=>[m.extras,m.primitives.map(p=>p.extras)])]).includes('jcmDrivers')){const {jcmRules}=await script('retarget').catch(()=>({jcmRules:()=>[]})),S=J.scenes?.[J.scene||0];
       for(const e of [J.extras,J.asset?.extras])if(S&&jcmRules(e).length&&!jcmRules(S.extras).length)S.extras={...S.extras,jcmDrivers:e.jcmDrivers};
       for(const o of [S,...J.nodes,...(J.meshes||[]).flatMap(m=>[m,...m.primitives])])for(const r of jcmRules(o?.extras))driven.add(String(r.morph))}
     const shapes=[];let keysOn=0;   // shapes[mesh][part]: the shape keys switched on there, as [weight, places, normals]
@@ -1441,22 +1444,23 @@ async function realThings(){
     let g;try{g=await L.parseAsync(buf,'')}finally{L.dracoLoader?.dispose()}info.baked=await bake(g,meshopt);say('Placing it');const root=new THREE.Group(),body=g.scene,seen=new Set();root.add(body);root.updateMatrixWorld(true);
     body.traverse(o=>{if(o.isLight||o.isCamera)o.visible=false;if(!o.isMesh)return;o.castShadow=o.receiveShadow=true;if(o.isSkinnedMesh)o.frustumCulled=false;for(const m of [].concat(o.material)){if(seen.has(m))continue;seen.add(m);if(m.transparent&&m.map&&m.opacity>.01){m.alphaTest=.35;m.transparent=false;m.depthWrite=true;m.needsUpdate=true}if(m.isMeshStandardMaterial){m.envMap=envMap;lit(m,{env:!!envMap})}}});
     const box=()=>new THREE.Box3().setFromObject(body,true),size=()=>{const z=box().getSize(new THREE.Vector3()),h=Math.max(z.x,z.y,z.z);if(!(h>0&&h<1e6))throw plainError('There is nothing to show in that file');if(h<.7||h>2.6){root.scale.setScalar(h>70&&h<260?.01:1.72/h);root.updateMatrixWorld(true)}};
-    let bow=null,rigDebug=null;if(own||!g.animations.length)try{const {poseFigure}=await import('./js/retarget.js');size();const {debug,...got}=poseFigure(root,{debug:DEBUG});bow=got;rigDebug=debug&&{...debug,bakedMorphs:info.baked,shapeKeysLeftOut:{most:info.keys,active:info.keysOn-info.baked}};if(own)info.bow=bow}catch(e){if(e.plain)throw e;console.info('bow not applied',e)}   // sized while standing, then bowed
+    let bow=null,rigDebug=null;if(own||!g.animations.length)try{const {poseFigure}=await script('retarget');size();const {debug,...got}=poseFigure(root,{debug:DEBUG});bow=got;rigDebug=debug&&{...debug,bakedMorphs:info.baked,shapeKeysLeftOut:{most:info.keys,active:info.keysOn-info.baked}};if(own)info.bow=bow}catch(e){if(e.plain)throw e;console.info('bow not applied',e)}   // sized while standing, then bowed
     const mixer=g.animations.length&&!bow?.ok?new THREE.AnimationMixer(body):null;if(bow?.ok);else if(mixer){mixer.clipAction(g.animations[0]).play();mixer.update(0);root.updateMatrixWorld(true)}else armsDown(body);
     if(!bow?.ok)size();const b=box();
     // it stands on its body: skin held by loose chains under the pelvis does not count, and those chains hang and lie by themselves (js/springs.js)
-    const {springsFor,groundOf}=await import('./js/springs.js');let springs=null;try{springs=springsFor(root)}catch(e){console.info('no springs',e)}
-    root.position.set(-(b.min.x+b.max.x)/2,-b.min.y,-(b.min.z+b.max.z)/2);const stand=new THREE.Group(),setDown=most=>{const g=groundOf(stand,springs?.loose,most);if(Number.isFinite(g.y)){root.position.y+=stand.position.y-g.y;stand.updateMatrixWorld(true);figure.ground=g}};stand.add(root);stand.position.set(FIG[0],FIG[2],FIG[1]);stand.rotation.y=PI;stand.visible=!wasHid;
-    if(figure)drop(figure);scene.add(stand);figure={root:stand,body:root,bowed:!!bow?.ok||!own,idle:mixer&&{mixer,play:()=>mixer.clipAction(g.animations[0]).reset().play()},mixer,own,info,debug:rigDebug,springs:mixer?null:springs,setDown};stand.updateMatrixWorld(true);setDown();figure.springs?.settle(FIG[2]);tune.fresh();renderer.shadowMap.needsUpdate=true;if(own)console.info('figure',JSON.stringify(info));return info};
+    let springs=null,groundOf=null;try{const [S,{looseBones,boneName}]=await Promise.all([script('springs'),script('retarget')]);groundOf=S.groundOf;springs=S.springsFor(root,looseBones(root),boneName)}catch(e){console.info('no springs',e)}   // without them the figure is still shown
+    root.position.set(-(b.min.x+b.max.x)/2,-b.min.y,-(b.min.z+b.max.z)/2);const stand=new THREE.Group(),setDown=most=>{if(!groundOf)return;const g=groundOf(stand,springs?.loose,most);if(Number.isFinite(g.y)){root.position.y+=stand.position.y-g.y;stand.updateMatrixWorld(true);figure.ground=g}};stand.add(root);stand.position.set(FIG[0],FIG[2],FIG[1]);stand.rotation.y=PI;stand.visible=!wasHid;
+    if(figure)drop(figure);scene.add(stand);figure={root:stand,body:root,bowed:!!bow?.ok||!own,idle:mixer&&{mixer,play:()=>mixer.clipAction(g.animations[0]).reset().play()},mixer,own,info,debug:rigDebug,springs:mixer?null:springs,setDown};stand.updateMatrixWorld(true);try{setDown();figure.springs?.settle(FIG[2])}catch(e){figure.springs=null;console.info('no springs',e)}tune.fresh();renderer.shadowMap.needsUpdate=true;if(own)console.info('figure',JSON.stringify(info));return info};
   const mannequin=async()=>{const q=await fetch('assets/models/bow.glb',{cache:'no-cache'});if(!q.ok)throw q.status;await setFigure(await q.blob());done.push('figure')};
   if(DEBUG){   // ?debug=1: copy what the bow made of the current figure's rig, to paste into a bug report. Nothing is sent or logged
     const b=document.createElement('button');b.id='rig';b.className='solid';b.textContent='Copy Pose Debug';document.body.append(b);let back;const tell=t=>{b.textContent=t;clearTimeout(back);back=setTimeout(()=>{b.textContent='Copy Pose Debug'},2500)};
-    b.onclick=async()=>{if(!figure?.debug)return tell('Swap in a .glb first');const {boneName}=await import('./js/retarget.js'),g=figure.ground,named=o=>o?boneName(o):null;
+    b.onclick=async()=>{if(!figure?.debug)return tell('Swap in a .glb first');const {boneName}=await script('retarget'),g=figure.ground,named=o=>o&&boneName?boneName(o):null;
       const text=JSON.stringify({...figure.debug,grounding:g&&{lowestBone:named(g.bone),lowestMesh:named(g.mesh),offsetY:+figure.body.position.y.toFixed(4),pointsPassedOver:g.skipped},springChains:figure.springs?.report()||[]},null,1);tell(await copyText(text)?'Copied':'Copying is blocked here')}}
   const label=$('swap').textContent;$('swap').hidden=false;$('swap').onclick=()=>$('file').click();
   $('file').onchange=async()=>{const f=$('file').files[0];if(!f||$('swap').disabled)return;const say=t=>{$('swap').textContent=t};say('Reading '+f.name);$('swap').disabled=true;busy=true;
     try{await setFigure(f,say,true);say(label);panel(false);place({at:[FIG[0]+1.5,FIG[1]-2.4],to:[FIG[0],FIG[2]+.7,FIG[1]]})}
-    catch(e){console.info('figure not loaded',e);say(e.plain?e.message:'Could not open that file. Try another .glb');if(!figure)await mannequin().catch(()=>{})}$('file').value='';$('swap').disabled=false;busy=false};
+    catch(e){console.info('figure not loaded',e);say(e.plain?e.message:'Could not open that file. Try another .glb'+(DEBUG?' ('+String(e?.message||e?.name||'unknown').replace(/\S*[\/\\]\S*/g,'…').slice(0,140)+')':''));   // with ?debug=1 the reason, less any address
+     if(!figure)await mannequin().catch(()=>{})}$('file').value='';$('swap').disabled=false;busy=false};
   const fit=(g,[w,h,d,y0])=>{g.computeBoundingBox();const b=g.boundingBox,c=b.getCenter(new THREE.Vector3()),z=b.getSize(new THREE.Vector3());return g.translate(-c.x,-b.min.y,-c.z).scale(w/z.x,h/z.y,d/z.z).translate(0,y0,0)};
   const put=(geo,mat,list,den,cast)=>{if(!list.length)return;const m=new THREE.InstancedMesh(geo,mat,list.length);list.forEach((q,i)=>{m.setMatrixAt(i,q.m);m.setColorAt(i,q.c)});m.castShadow=cast&&!den;m.receiveShadow=!den;if(den)m.userData.den=true;m.userData.real=true;
     m.computeBoundingSphere();m.visible=den?!!wasSeen:!wasHid;scene.add(m)};
