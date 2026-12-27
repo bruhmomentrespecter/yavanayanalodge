@@ -202,7 +202,7 @@ const GX=256,GZ=144,CS=.25,BX=-22,BZ=-18;
 const bakeData=new Uint8Array(GX*GZ*4), bakeTex=new THREE.DataTexture(bakeData,GX,GZ);
 bakeTex.minFilter=bakeTex.magFilter=THREE.LinearFilter;
 const U={bake:{value:bakeTex},lamp:{value:new THREE.Color()},dayIn:{value:1},time:{value:0},skyK:{value:1},showA:{value:new THREE.Color()},showB:{value:new THREE.Color()},wet:{value:0},rain:{value:0}};
-function lit(m,lo={}){const {leaf=false,sway=false,wet=false,moss=false,env=false}=lo;m.userData.lo=lo;
+function lit(m,lo={}){const {leaf=false,sway=false,wet=false,moss=false,env=false,book=false}=lo;m.userData.lo=lo;
   m.onBeforeCompile=s=>{Object.assign(s.uniforms,{uBake:U.bake,uLampC:U.lamp,uDayIn:U.dayIn,uShowA:U.showA,uShowB:U.showB,uWet:U.wet,uHor:sky.hor,uTime:U.time});
     s.vertexShader='varying vec3 vWP;uniform float uTime;\n'+s.vertexShader.replace('#include <project_vertex>',`
       vec4 wpp=vec4(transformed,1.);
@@ -244,11 +244,35 @@ vec3 sp=vWP+wn*.12;float sr=step(.2,sp.x)*step(sp.x,7.3)*step(0.,sp.z)*step(sp.z
           irradiance=e*vec3(2.5,2.9,3.1)*(.82+.18*wn.y)+vec3(.16,.115,.12);
         }
       }`)};
+  if(book){const o0=m.onBeforeCompile;m.onBeforeCompile=q=>{o0(q);   // bindings drawn on each book: gilt rules, raised bands, title labels, page edges. Volumes of one set (same colour and height) match
+    q.vertexShader='varying vec3 vBP,vBN,vBD;varying float vBS;\n'+q.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+      vBP=position;vBN=normal;vBD=vec3(1.);vBS=0.;
+      #ifdef USE_INSTANCING
+        vBD=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
+      #endif
+      #ifdef USE_INSTANCING_COLOR
+        vBS=fract(sin(dot(instanceColor.rgb,vec3(91.7,47.3,13.1))+vBD.y*37.)*4375.5);
+      #endif`);
+    q.fragmentShader='varying vec3 vBP,vBN,vBD;varying float vBS;\nfloat bkL(float d,float w){float a=fwidth(d)+1e-5;return (1.-smoothstep(w-a*.5,w+a*.5,abs(d)))*min(1.,w*2.5/a);}\n'+q.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+      { vec3 gilt=vec3(.62,.41,.13);float sx=vBP.x*vBD.x,y=(vBP.y+.5)*vBD.y,H=vBD.y,k=floor(vBS*4.),s2=fract(vBS*17.3);
+        if(vBN.z>.3){                                                    // the spine
+          float g=bkL(y-.012,.0011)+bkL(y-H+.012,.0011),n=k<2.?5.:4.,c=y/H*n,f=(fract(c+.5)-.5)*H/n,in1=step(.6,c)*step(c,n-.6);
+          if(k<3.){float b=bkL(f,.0042)*in1;diffuseColor.rgb*=1.+b*.55*sign(f)+b*.12;g+=(bkL(f-.007,.0008)+bkL(f+.007,.0008))*in1*step(.35,s2);}
+          else g+=bkL(y-H*.2,.0016)+bkL(y-H*.22,.0007)+bkL(y-H*.86,.0016);
+          float lc=k<2.?.7*H:.66*H,lh=H/n*.5-.0075,ly=y-lc,lab=step(.3,s2)*step(abs(ly),lh)*step(k,3.);
+          if(lab>0.){vec3 lb=s2>.72?vec3(.42,.34,.21):s2>.5?vec3(.09,.018,.014):vec3(.014,.02,.016);diffuseColor.rgb=mix(diffuseColor.rgb,lb,.92);g+=bkL(abs(ly)-lh+.0025,.0007);}
+          float row=floor(ly/.0085),rf=fract(ly/.0085),ch=floor(sx/.0034),hw=vBD.x*(.2+.13*fract(sin(row*7.1+vBS*91.)*43.));   // lettering
+          float tx=step(abs(ly),lh*.62)*step(.28,rf)*step(rf,.74)*step(abs(sx),hw)*step(.24,fract(sin(ch*12.9+row*78.2+vBS*311.)*437.5))*(1.-smoothstep(.001,.004,fwidth(sx)));
+          vec3 ink=lab>0.&&s2>.72?vec3(.05,.03,.02):gilt;diffuseColor.rgb=mix(diffuseColor.rgb,gilt,clamp(g,0.,1.)*.85);diffuseColor.rgb=mix(diffuseColor.rgb,ink,tx*.8);
+          diffuseColor.rgb*=1.-.45*smoothstep(.4,.5,abs(vBP.x));
+        }else if((abs(vBN.y)>.5&&abs(sx)<vBD.x*.5-.003&&vBP.z<.45&&vBP.z>-.49)||(vBN.z<-.5&&abs(sx)<vBD.x*.5-.003)){   // the leaves
+          float a=fwidth(sx);diffuseColor.rgb=vec3(.5,.41,.27)*(.82+.18*sin(sx*3800.)*(1.-smoothstep(.0004,.0012,a)));}
+      }`)}}
   if(env){const o0=m.onBeforeCompile;m.onBeforeCompile=q=>{o0(q);q.uniforms.uSkyK=U.skyK;q.fragmentShader='uniform float uSkyK;\n'+q.fragmentShader.replace('#include <lights_fragment_maps>',`#include <lights_fragment_maps>
       { vec4 bk=texture2D(uBake,(vWP.xz-vec2(${BX}.,${BZ}.))/vec2(${GX*CS}.,${GZ*CS}.));iblIrradiance=vec3(0.);
         radiance=radiance*uSkyK*mix(1.,.05+.55*bk.r,bk.b*step(vWP.y,bk.a*10.+.2))*step(-3.2,vWP.y)+irradiance*.2; }`)}}
   const obc=m.onBeforeCompile;m.onBeforeCompile=q=>{obc(q);q.fragmentShader=q.fragmentShader.replace('#include <opaque_fragment>','#include <opaque_fragment>\n gl_FragColor.rgb=dot(gl_FragColor.rgb,gl_FragColor.rgb)<400.?min(gl_FragColor.rgb,vec3(6.)):vec3(.2);')};   // no stray hot pixels for bloom to spread
-  m.customProgramCacheKey=()=>'lit'+leaf+sway+wet+moss+env;return m}
+  m.customProgramCacheKey=()=>'lit'+leaf+sway+wet+moss+env+book;return m}
 const std=(map,o={})=>lit(new THREE.MeshStandardMaterial({map,vertexColors:true,roughness:.85,...(MOBILE||!o.bump?{}:{bumpMap:map,bumpScale:o.bump}),...o.m}));
 const M={
   parquet:std(T.cedar,{m:{roughness:.24,color:new THREE.Color(1.5,1.12,.92)}}),walnut:std(T.cedar,{bump:1,m:{roughness:.4,color:new THREE.Color(1.75,1.3,1.1)}}),
@@ -270,6 +294,14 @@ const M={
   gravel:std(T.gravel,{bump:2}),
   ground:std(T.moss,{bump:2,m:{roughness:1}}),
   cliff:std(T.rock,{bump:3,m:{roughness:.95,flatShading:true}}),
+  // woven patterns, each drawn once for a whole coverlet: waves for the futon, a damask for the harem bed; and a printed page
+  wave:std(draw(MOBILE?512:1024,MOBILE?512:1024,(g,w)=>{g.scale(w/1024,w/1024);g.fillStyle='#27394d';g.fillRect(0,0,1024,1024);const R=30;for(let j=0;j<74;j++)for(let i=-1;i<19;i++){const x=i*R*2+(j%2)*R,y=j*R*.5;for(const [q,c] of [[1,'#b9c2c0'],[.93,'#27394d'],[.7,'#93a3a8'],[.63,'#2b4056'],[.4,'#b9c2c0'],[.3,'#33495e']]){g.fillStyle=c;g.beginPath();g.arc(x,y+R,R*q,0,7);g.fill()}}
+    g.strokeStyle='#d9d3c2';g.lineWidth=96;g.strokeRect(0,0,1024,1024);g.strokeStyle='#8c7a4e';g.lineWidth=5;g.strokeRect(56,56,912,912)}),{m:{roughness:.95}}),
+  damask:std(draw(MOBILE?512:1024,MOBILE?512:1024,(g,w)=>{g.scale(w/1024,w/1024);g.fillStyle='#5a1522';g.fillRect(0,0,1024,1024);const og=(x,y,a,b)=>{g.beginPath();g.moveTo(x,y-b);g.bezierCurveTo(x+a*.15,y-b*.5,x+a,y-b*.45,x+a,y);g.bezierCurveTo(x+a,y+b*.45,x+a*.15,y+b*.5,x,y+b);g.bezierCurveTo(x-a*.15,y+b*.5,x-a,y+b*.45,x-a,y);g.bezierCurveTo(x-a,y-b*.45,x-a*.15,y-b*.5,x,y-b)};
+    for(let j=0;j<15;j++)for(let i=0;i<9;i++){const x=i*128+(j%2)*64,y=j*80;og(x,y,62,82);g.strokeStyle='#a87a35';g.lineWidth=5;g.stroke();og(x,y,44,56);g.fillStyle='#711c2b';g.fill();g.strokeStyle='#8a5a2c';g.lineWidth=2;g.stroke();g.fillStyle='#b98a44';for(let k=0;k<8;k++){g.beginPath();g.ellipse(x+Math.cos(k*PI/4)*15,y+Math.sin(k*PI/4)*15,9,4,k*PI/4,0,7);g.fill()}g.fillStyle='#d8b56c';g.beginPath();g.arc(x,y,5,0,7);g.fill()}
+    g.strokeStyle='#4a101b';g.lineWidth=130;g.strokeRect(0,0,1024,1024);g.strokeStyle='#b98a44';for(const [q,l] of [[66,7],[12,14]]){g.lineWidth=l;g.strokeRect(q,q,1024-2*q,1024-2*q)}g.fillStyle='#b98a44';for(let i=0;i<20;i++)for(const [x,y] of [[54+i*48,39],[54+i*48,985],[39,54+i*48],[985,54+i*48]]){g.save();g.translate(x,y);g.rotate(PI/4);g.fillRect(-8,-8,16,16);g.restore()}}),{m:{roughness:.7}}),
+  page:std(draw(512,348,(g,w,h)=>{g.fillStyle='#d9ccaa';g.fillRect(0,0,w,h);const sh=g.createLinearGradient(0,0,w,0);sh.addColorStop(.42,'rgba(80,60,30,0)');sh.addColorStop(.5,'rgba(60,40,20,.6)');sh.addColorStop(.58,'rgba(80,60,30,0)');g.fillStyle=sh;g.fillRect(0,0,w,h);g.fillStyle='#4a4036';for(const x0 of [34,286])for(let j=0;j<21;j++){if(x0<99&&j<9)continue;let x=x0;const e=x0+(j%7===6?110:192);while(x<e){const l=6+22*H(x,j+x0);g.fillRect(x,34+j*13.5,Math.min(l,e-x),4);x+=l+5}}
+    g.strokeStyle='#5a4632';g.lineWidth=2;g.strokeRect(36,34,188,112);g.beginPath();g.moveTo(36,130);for(let x=0;x<=188;x+=6)g.lineTo(36+x,120-70*Math.pow(noise(x*.03,2),1.2));g.stroke();g.beginPath();g.arc(180,58,10,0,7);g.stroke()})),
 };
 for(const [k,v] of Object.entries({block:2.7,tile:2.7,carve:3,roof:1.7,bark:1.9,cloth:1.9,lacquer:1.5,cliff:1.3}))M[k].color.multiplyScalar(v); // procedural maps are dark; lift them to real albedo
 M.cedar.color.setRGB(.62,.6,.57);M.plank.color.setRGB(.86,.83,.78);M.board.color.setRGB(.62,.59,.54);  // bog oak, aged ash
@@ -323,6 +355,22 @@ function soft(x,y,z,w,h,d,col,o={}){              // cushions, futons, upholster
   const g=new THREE.SphereGeometry(1,20,12),P=g.attributes.position,e=o.e||.32,q=v=>Math.sign(v)*Math.pow(Math.abs(v),e);
   for(let i=0;i<P.count;i++)P.setXYZ(i,q(P.getX(i))*w/2,q(P.getY(i))*h/2,q(P.getZ(i))*d/2);
   g.computeVertexNormals();add('cloth',g,mat4(x,y+h/2,z,o.rx||0,o.ry||0,o.rz||0),col)}
+// a cloth laid over a bed: flat top x0..x1, z0..z1 at height top, falling over each side by hang [x0,x1,z0,z1] in soft folds, to the floor at most.
+// puff/q: quilted squares; tuft: buttoned hollows instead; hem: colour of the cord round the edge
+function coverlet(key,[x0,x1,z0,z1],top,hang,{col=0xffffff,R=.07,puff=0,q=.4,tuft=0,fold=.03,floor=-9,hem,hr=.012,crease=.012}={}){
+  const A=R*PI/2-R,st=MOBILE?.1:.065,s0=x0-hang[0]-A,s1=x1+hang[1]+A,t0=z0-hang[2]-A,t1=z1+hang[3]+A,nu=Math.ceil((s1-s0)/st),nv=Math.ceil((t1-t0)/st),g=new THREE.PlaneGeometry(1,1,nu,nv),P=g.attributes.position;
+  for(let i=0;i<P.count;i++){const s=lerp(s0,s1,P.getX(i)+.5),t=lerp(t0,t1,.5-P.getY(i)),a=s<x0+R?s-x0-R:s>x1-R?s-x1+R:0,b=t<z0+R?t-z0-R:t>z1-R?t-z1+R:0,e=Math.hypot(a,b),dx=e?a/e:0,dz=e?b/e:0,far=e>R*PI/2;
+    let out=far?R:R*Math.sin(e/R),dn=far?R+e-R*PI/2:R*(1-Math.cos(e/R));const up=far?0:Math.cos(e/R);
+    let lift=(tuft?-tuft*Math.exp(-(((s-x0)/q-Math.floor((s-x0)/q)-.5)**2+((t-z0)/q-Math.floor((t-z0)/q)-.5)**2)*26):puff*Math.pow(Math.abs(Math.sin(PI*(s-x0)/q)*Math.sin(PI*(t-z0)/q)),.4))+crease*(noise(s*4.1+t*1.6,t*3.3)-.5+.8*Math.pow(1-Math.abs(Math.sin(s*2.1+t*1.2+3*noise(s*1.3,t*1.3))),6));
+    if(!far||!tuft){const w=s*dz*dz+t*dx*dx;out+=fold*clamp(dn/.2)*(Math.sin(w*17+2*noise(w*2,3))*.6+.6)}
+    let y=top-dn;if(y<floor+.012){out+=(floor+.012-y)*.85;y=floor+.012}
+    const L=lift*(tuft?up:1);P.setXYZ(i,s-a+dx*(out+L*(1-up)),y+L*up,t-b+dz*(out+L*(1-up)))}
+  g.computeVertexNormals();add(key,g,null,col,key==='cloth'?'world':'own');
+  if(hem!==undefined){const at=(i,j)=>{const k=j*(nu+1)+i;return new THREE.Vector3(P.getX(k),P.getY(k),P.getZ(k))},l=[];for(let i=0;i<nu;i++)l.push(at(i,0));for(let j=0;j<nv;j++)l.push(at(nu,j));for(let i=nu;i>0;i--)l.push(at(i,nv));for(let j=nv;j>0;j--)l.push(at(0,j));add('cloth',new THREE.TubeGeometry(new THREE.CatmullRomCurve3(l,true),l.length,hr,MOBILE?4:5,true),null,hem)}}
+// a stuffed mattress with buttoned hollows and a corded edge above and below
+function mattress([x0,x1,z0,z1],y0,y1,col,cord,q=.42){coverlet('cloth',[x0,x1,z0,z1],y1,Array(4).fill(y1-y0),{col,R:.06,tuft:.03,q,fold:0});
+  for(const y of [y1-.03,y0+.03]){const o=.004,k=.055,l=[];for(const [x,z,a] of [[x1-k,z1-k,0],[x0+k,z1-k,1],[x0+k,z0+k,2],[x1-k,z0+k,3]])for(let i=0;i<4;i++){const t=(a+i/3)*PI/2;l.push(new THREE.Vector3(x+Math.cos(t)*(k+o),y,z+Math.sin(t)*(k+o)))}
+    for(let i=0;i<l.length;i++)limb('cloth',l[i].toArray(),l[(i+1)%l.length].toArray(),.011,.011,cord,5)}}
 function limb(key,a,b,r0,r1,col,n=8){const A=new THREE.Vector3(...a),B=new THREE.Vector3(...b),d=B.clone().sub(A),L=d.length();
   add(key,new THREE.CylinderGeometry(r1,r0,L,n,1),new THREE.Matrix4().compose(A.add(B).multiplyScalar(.5),new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize()),new THREE.Vector3(1,1,1)),col)}
 // prop(model, placements, draw): draw() is the simple stand-in; each placement is [x,y,z,ry,w,h,d,tint] for the real one
@@ -624,8 +672,13 @@ for(let i=0;i<3;i++){prop('bucket',[[-9.2,.05,-13.6+i*.36,i,.31,.21,.31]],()=>cy
 {const x0=-15.35,x1=-12.25,z0=-7.75,z1=-4.65;
   slab('board',-18,-9.6,-11.4,z0,-.01,.3);slab('board',-18,-9.6,z1,0,-.01,.3);slab('board',-18,x0,z0,z1,-.01,.3);slab('board',x1,-9.6,z0,z1,-.01,.3);
   tatami(-17.9,-9.7,-11.3,z0-.12,.001);inFinal(()=>tatami(-17.9,-9.7,z1+.12,DZ-.1,.001));tatami(-17.9,x0-.12,z0-.12,z1+.12,.001);tatami(x1+.12,-9.7,z0-.12,z1+.12,.001);
-  slab('plank',x0,x1,z0,z1,-.42,.1);skip(4);soft(-13.8,-.1,-6.2,3.46,.27,3.46,0xf5efe2,{e:.1});soft(-13.8,.08,-6.75,3.1,.2,2.3,0xfaf6ec,{e:.2});soft(-13.8,.2,-7.2,3.14,.12,1.1,0x5a6a72,{e:.2});
-  for(const s of [-1,1]){soft(-13.8+s*.7,.15,-5.0,.8,.2,.5,0xf8f3e8);soft(-13.8+s*.62,.28,-5.3,.5,.17,.36,0x7c7f56)}
+  slab('plank',x0,x1,z0,z1,-.42,.1);skip(4);
+  {const s0=seed,X0=-15.4,X1=-12.2,Z0=-7.85,Z1=-4.5;for(const z of [Z0-.05,Z1+.05])box('walnut',(X0+X1)/2,.035,z,X1-X0+.2,.09,.1);for(const x of [X0-.05,X1+.05])box('walnut',x,.035,(Z0+Z1)/2,.1,.09,Z1-Z0);   // low frame, two stuffed futons, a quilt of blue waves turned back at the head, a folded wool blanket
+    mattress([X0,X1,Z0,Z1],-.06,.12,0xe6dcc6,0x7d8a8c,.46);mattress([X0+.07,X1-.07,Z0+.07,Z1-.07],.1,.24,0xf5efe2,0xb8ab8e,.43);
+    coverlet('wave',[X0+.05,X1-.05,Z0+.05,-5.54],.268,[.2,.2,.2,.03],{puff:.04,q:.38,floor:.0,fold:.035,hem:0xcfc6b0,hr:.014});
+    coverlet('cloth',[X0+.02,X1-.02,-5.96,-5.5],.325,[.2,.2,.035,.06],{col:0xf5efe2,R:.05,floor:.0,fold:.03,crease:.022,hem:0xf5efe2,hr:.016});
+    coverlet('cloth',[X0+.02,X1-.02,-7.62,-7.22],.33,[.24,.24,.03,.03],{col:0x7c5a3c,R:.05,floor:.0,fold:.03,crease:.02,hem:0x5a3e2a,hr:.013});seed=s0}
+  for(const s of [-1,1]){soft(-13.8+s*.7,.225,-4.95,.8,.2,.5,0xf8f3e8);soft(-13.8+s*.62,.34,-5.25,.5,.17,.36,0x7c7f56)}
   andon(-15.9,-4.7,0,.6,.95);andon(-11.65,-4.7,0,.6,.95);
   prop('teatable',[[-11.62,0,-6.2,0,.5,.26,.9]],()=>box('cedar',-11.62,.13,-6.2,.5,.26,.9));cyl('lacquer',-11.62,.26,-6.4,.1,.07,.18,{col:0x39504c});
   tokonoma(-14.2,-.12,2.6,'mountain','gakuo',-1);
@@ -680,8 +733,26 @@ const drape=(x,z,w,h,ry,col,am=.07,top=2.7,tie=.5)=>{const g=new THREE.PlaneGeom
   const ogee=(x,z,dir)=>{const s=new THREE.Shape(),w=.42,h=1.15;s.moveTo(-w,0);s.lineTo(-w,h*.5);s.bezierCurveTo(-w*1.25,h*.82,-w*.35,h*.9,0,h*1.16);s.bezierCurveTo(w*.35,h*.9,w*1.25,h*.82,w,h*.5);s.lineTo(w,0);s.closePath();const m=k=>mat4(x,1.12-.04*(k-1)*8,z+dir*(k>1?.0:.012),0,dir<0?PI:0,0,k,k,1);
     add('lacquer',new THREE.ShapeGeometry(s,16),m(1.13),0xa27a38);add('zellige',new THREE.ShapeGeometry(s,16),m(1),0x6f7f86);box('lacquer',x,1.09,z+dir*.09,1.1,.05,.24,{col:0x9a7434});for(const q of [-.16,0,.17])inst('glowcandle',candleG,glow,mat4(x+q,1.2+(q?0:.05),z+dir*.1,0,0,0,.065,q?.17:.27,.065));lamp(x,1.5,z+dir*.4,.5)};
   ogee(12.9,5.82,-1);ogee(15.6,5.82,-1);ogee(12.4,-1.22,1);
-  skip(1);soft(bx,0,bz,3.3,.38,3.6,0x5e1a26,{e:.12});soft(bx,.32,bz,3.16,.34,3.46,0xefe2cc,{e:.14});soft(bx-.45,.58,bz,2.2,.14,3.5,0x6e1f2a,{e:.2});soft(bx-1.1,.66,bz,.75,.1,3.52,0xb88a3c,{e:.22});
-  for(let i=0;i<5;i++)soft(bx+1.12,.62,bz-1.35+i*.68,.32,.5,.64,[0xf2e6d2,0x8c2d33,0xe7d5b4,0x8c2d33,0xf2e6d2][i],{rz:.3});for(let i=0;i<4;i++)soft(bx+.78,.62,bz-1+i*.66,.24,.36,.46,[0xb88a3c,0x3f4a5c,0xb35a32,0xb88a3c][i],{rz:.4});
+  skip(1);
+  {const s0=seed,X0=bx-1.6,X1=bx+1.5,Z0=bz-1.72,Z1=bz+1.72,G=0x9a7434;            // a carved and tiled platform on turned feet, mattress, damask, gold throw, linen turned back
+    box('walnut',(X0+X1)/2,.22,bz,X1-X0-.08,.26,Z1-Z0-.08);for(const [y,h,o] of [[.36,.035,.02],[.085,.04,.02]])box('walnut',(X0+X1)/2,y,bz,X1-X0+o*2,h,Z1-Z0+o*2);for(const y of [.335,.112])box('lacquer',(X0+X1)/2,y,bz,X1-X0+.01,.012,Z1-Z0+.01,{col:G});
+    for(let i=0;i<=5;i++){const z=lerp(Z0+.05,Z1-.05,i/5);box('walnut',X0+.02,.22,z,.05,.24,.07);if(i<5)box('zellige',X0+.034,.222,z+(Z1-Z0-.1)/10,.02,.17,(Z1-Z0)/5-.13)}
+    for(const q of [-1,1])for(let i=0;i<=4;i++){const x=lerp(X0+.05,X1-.05,i/4),z=q<0?Z0:Z1;box('walnut',x,.22,z-q*.02,.07,.24,.05);if(i<4)box('zellige',x+(X1-X0-.1)/8,.222,z-q*.034,(X1-X0)/4-.13,.17,.02)}
+    for(const x of [X0+.1,X1-.1])for(const z of [Z0+.1,bz,Z1-.1])add('walnut',lathe([[0,0],[.035,0],[.06,.02],[.035,.045],[.06,.07]],12),mat4(x,0,z));
+    mattress([X0+.05,X1-.02,Z0+.04,Z1-.04],.37,.63,0xefe2cc,G,.43);
+    coverlet('damask',[X0+.03,bx+.68,Z0+.02,Z1-.02],.655,[.3,.03,.3,.3],{fold:.025,crease:.02,hem:0xc79a4a,hr:.014});
+    coverlet('cloth',[bx+.28,bx+.72,Z0+.01,Z1-.01],.69,[.03,.05,.27,.27],{col:0xf2e6d2,R:.05,fold:.025,crease:.02,hem:0xc79a4a,hr:.009});
+    coverlet('cloth',[X0+.2,X0+.82,Z0+.0,Z1-.0],.69,[.03,.03,.36,.36],{col:0xb88a3c,R:.05,fold:.03,crease:.022,hem:0x8c2d33,hr:.013});
+    // headboard: buttoned velvet inside a gilt ogee
+    const tp=u=>1.02+.2*sm(1,.55,Math.abs(u))+.34*Math.pow(1-Math.min(1,Math.abs(u)*1.75),1.6),g=new THREE.PlaneGeometry(1,1,MOBILE?48:72,MOBILE?14:20),P=g.attributes.position,hw=1.66;
+    for(let i=0;i<P.count;i++){const u=P.getX(i)*2,v=P.getY(i)+.5,y=lerp(.4,tp(u),v),z=u*hw,ed=Math.min(1,(1-Math.abs(u))*9)*Math.min(1,(1-v)*6),a=(z/.3+y/.26),b=(z/.3-y/.26),d=Math.pow(Math.abs(Math.sin(a*PI/2)*Math.sin(b*PI/2)),.45);P.setXYZ(i,X1+.05-.075*Math.sqrt(ed)*(.45+.55*d),y,bz+z)}
+    g.computeVertexNormals();const V0=new THREE.Vector3().fromBufferAttribute(g.attributes.normal,200);if(V0.x>0){const ix=g.index.array;for(let i=0;i<ix.length;i+=3)[ix[i],ix[i+1]]=[ix[i+1],ix[i]];g.computeVertexNormals()}add('cloth',g,null,0x24555c);
+    const rim=[];for(let i=0;i<=48;i++){const u=i/24-1;rim.push(new THREE.Vector3(X1+.03,tp(u)+.015,bz+u*(hw+.02)))}rim.unshift(new THREE.Vector3(X1+.03,.4,bz-hw-.02));rim.push(new THREE.Vector3(X1+.03,.4,bz+hw+.02));add('lacquer',new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rim,false,'centripetal'),90,.034,7),null,G);
+    for(const [q,h] of [[-1,1.16],[1,1.16]]){cyl('walnut',X1+.02,0,bz+q*(hw+.03),.05,.045,h);add('lacquer',lathe([[0,0],[.06,0],[.05,.02],[.075,.07],[.05,.12],[.012,.15],[.02,.17],[0,.2]],14),mat4(X1+.02,h,bz+q*(hw+.03)),G)}
+    add('lacquer',lathe([[0,0],[.05,.02],[.07,.07],[.03,.13],[0,.2]],14),mat4(X1+.03,tp(0)+.03,bz),G);
+    // a long bolster, gathered at the ends
+    add('cloth',lathe([[0,-.82],[.03,-.81],[.035,-.78],[.02,-.765],[.1,-.74],[.125,-.68],[.13,0],[.125,.68],[.1,.74],[.02,.765],[.035,.78],[.03,.81],[0,.82]],MOBILE?14:20),mat4(bx+.52,.82,bz,PI/2,0,0),0x8c2d33);for(const q of [-.66,.66])add('cloth',new THREE.TorusGeometry(.128,.01,5,20),mat4(bx+.52,.82,bz+q),0xc79a4a);seed=s0}
+  for(let i=0;i<5;i++)soft(bx+1.2,.82,bz-1.3+i*.65,.56,.22,.66,[0xf2e6d2,0x8c2d33,0xe7d5b4,0x8c2d33,0xf2e6d2][i],{rz:1.15});for(let i=0;i<4;i++)soft(bx+.93,.77,bz-.99+i*.66,.44,.2,.5,[0xb88a3c,0x3f4a5c,0xb35a32,0xb88a3c][i],{rz:.95});
   block(bx-1.65,17.9,bz-1.8,bz+1.8);
   skip(8);for(const b of [-1.78,1.78])limb('lacquer',[bx-1.66,2.74,bz+b],[bx+1.66,2.74,bz+b],.022,.022,0xb88a3c,10);for(const a of [-1.62,1.62])limb('lacquer',[bx+a,2.74,bz-1.8],[bx+a,2.74,bz+1.8],.022,.022,0xb88a3c,10);for(const a of [-1.62,1.62])for(const b of [-1.78,1.78])limb('lacquer',[bx+a,2.74,bz+b],[bx+a,3.3,bz+b],.012,.012,0xb88a3c,6);   // canopy hangs from the ceiling on brass rods
   // bed curtains: each gathers to a point at an upper corner and fans out in a triangle to the floor
@@ -689,8 +760,15 @@ const drape=(x,z,w,h,ry,col,am=.07,top=2.7,tie=.5)=>{const g=new THREE.PlaneGeom
     g.computeVertexNormals();const b=g.clone(),ix=b.index.array;for(let i=0;i<ix.length;i+=3)[ix[i],ix[i+1]]=[ix[i+1],ix[i]];b.computeVertexNormals();add('cloth',g,null,col);add('cloth',b,null,col);
     for(let k=0;k<22;k++){const p=[k,k+1].map(q=>q*37+36).map(q=>[P.getX(q),P.getY(q),P.getZ(q)]);limb('cloth',p[0],p[1],.02,.02,edge,5)}add('lacquer',new THREE.SphereGeometry(.085,14,10),mat4(cx,2.7,cz),0xb88a3c);add('lacquer',new THREE.ConeGeometry(.05,.16,10),mat4(cx,2.88,cz),0xb88a3c)};
   for(const s of [-1,1]){fan(bx-1.7,bz+s*1.82,0,-s,1.22,0x7e1f2e,0xc79a4a);fan(bx-1.66,bz+s*1.88,1,0,1.9,0x9a3a3a,0xc79a4a)}
-  for(let i=0;i<9;i++)add('lacquer',new THREE.SphereGeometry(.03,8,6),mat4(bx-1.7,2.6-.13*Math.sin((i+.5)/9*PI),bz-1.6+i*.4),0xc79a4a);
-  for(let i=0;i<4;i++){const g=new THREE.PlaneGeometry(.86,3.6,8,1),P=g.attributes.position;for(let k=0;k<P.count;k++)P.setZ(k,-.2*Math.sin((P.getX(k)/.86+.5)*PI));g.computeVertexNormals();add('cloth',g,mat4(bx-1.24+i*.82,2.72,bz,PI/2,0,0),0xb0702f);const h=g.clone();h.scale(1,1,-1);const ix=h.index.array;for(let q=0;q<ix.length;q+=3)[ix[q],ix[q+1]]=[ix[q+1],ix[q]];h.computeVertexNormals()}
+  {// a pleated tent of silk rising to a rosette, and a scalloped valance with gold cord and tassels
+    const n=MOBILE?112:168,W=1.62,D=1.78,g=new THREE.PlaneGeometry(1,1,n,5),P=g.attributes.position,rim=a=>{const c=Math.cos(a),s=Math.sin(a),k=1/Math.max(Math.abs(c)/W,Math.abs(s)/D);return [c*k,s*k]};
+    for(let i=0;i<P.count;i++){const a=(P.getX(i)+.5)*2*PI,v=P.getY(i)+.5,[x,z]=rim(a),r=lerp(.05,1,v);P.setXYZ(i,bx+x*r,2.74+.36*Math.pow(1-v,1.5)+(i%(n+1)%4<2?.022:-.022)*Math.min(1,v*4+.2),bz+z*r)}
+    g.computeVertexNormals();if(g.attributes.normal.getY((n+1)*3+9)>0){const ix=g.index.array;for(let q=0;q<ix.length;q+=3)[ix[q],ix[q+1]]=[ix[q+1],ix[q]];g.computeVertexNormals()}add('cloth',g,null,0xc4a06a);
+    add('lacquer',new THREE.SphereGeometry(.09,16,8),mat4(bx,3.05,bz,0,0,0,1,.6,1),0xc79a4a);
+    for(const [ax,f,m,L] of [['z',bx-1.69,bz,1.8],['z',bx+1.65,bz,1.8],['x',bz-1.84,bx,1.66],['x',bz+1.84,bx,1.66]]){const c=Math.round(L*2/.36),nu=c*8,h=new THREE.PlaneGeometry(1,1,nu,3),Q=h.attributes.position,put=(u,v)=>{const dip=.13+.1*Math.abs(Math.sin(u*c*PI)),p=m+(u-.5)*2*L,o=f+.012*Math.sin(u*c*PI*4)*v;return ax==='x'?[p,2.77-dip*v,o]:[o,2.77-dip*v,p]};
+      for(let i=0;i<Q.count;i++)Q.setXYZ(i,...put(Q.getX(i)+.5,.5-Q.getY(i)));h.computeVertexNormals();const k=h.clone(),ix=k.index.array;for(let q=0;q<ix.length;q+=3)[ix[q],ix[q+1]]=[ix[q+1],ix[q]];k.computeVertexNormals();add('cloth',h,null,0x7e1f2e);add('cloth',k,null,0x7e1f2e);
+      add('cloth',new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({length:c*4+1},(_,i)=>new THREE.Vector3(...put(i/(c*4),1)))),c*6,.011,4),null,0xc79a4a);
+      for(let i=0;i<=c;i++){const [x,y,z]=put(i/c,1);add('cloth',lathe([[0,-.1],[.02,-.1],[.013,-.03],[.018,-.012],[0,0]],7),mat4(x,y,z),0xc79a4a)}}}
   for(const [x,z,w,d] of [[12.9,5.35,2.9,.95],[12.9,-.8,2.7,.9]]){const s=z>2?1:-1;prop('daybed',[[x,0,z,s>0?PI:0,w-.1,.74,d]],()=>{box('cedar',x,.12,z,w,.24,d);soft(x,.22,z,w-.06,.26,d-.04,0x3d4757,{e:.18});soft(x,.4,z+s*.3,w-.1,.42,.26,0x4a5568,{e:.25})});for(const [o,c] of [[-1.05,0xb88a3c],[-.6,0x8c2d33],[1,0xd9c5a0]])soft(x+o,.46,z+s*.1,.46,.4,.2,c,{rx:-s*.3});block(x-w/2,x+w/2,z-d/2,z+d/2)}
   for(const [x,z,c] of [[12,1.1,0x9c3a2c],[11.9,2.6,0xb88a3c],[12.5,3.6,0x2f4a52],[13.6,.5,0x7a2a3c],[14,3.9,0xb35a32],[13.9,.95,0xd9c5a0],[12.2,3.95,0x8c2d33]])soft(x,.04,z,.78,.2,.78,c,{ry:rnd()*2,e:.3});
   prop('roundtable',[[12.95,.02,2.2,0,1.24,.37,1.24]],()=>{cyl('lacquer',12.95,.04,2.2,.3,.42,.3,{col:0x241512,n:28});cyl('lacquer',12.95,.34,2.2,.62,.62,.05,{col:0xa87c38,n:32})});prop('brasspot',[[12.8,.39,2.1,.5,.25,.22,.25]],()=>cyl('lacquer',12.8,.39,2.1,.08,.1,.16,{col:0xb07b32}));for(const a of [0,1.6,3.5])cyl('lacquer',12.95+.32*Math.cos(a),.39,2.2+.32*Math.sin(a),.035,.05,.06,{col:0xe5d8bf});block(12.45,13.45,1.7,2.7);
@@ -728,24 +806,42 @@ for(let i=0;i<9;i++){const x=-17.8+i*3.1;limb('cedar',[x,-1.4,13],[x,-13,13.2],.
 for(const y of [-1.5,-3.6,-5.8,-8])box('cedar',-5.4,y,13.05,25.2,.22,.2);for(let i=0;i<8;i++){const x=-17.8+i*3.1;limb('cedar',[x,-3.6,13.05],[x+3.1,-1.5,13.05],.07,.07,0xffffff,5)}
 
 /* ───────────── 8 · Library ───────────── */
-const BOOKC=[0x5a2a22,0x2f3d34,0x3a3048,0x6b5230,0x27323f,0x7c6a4c,0x4a1f1c,0x8c7a58];
-const bookM=lit(new THREE.MeshStandardMaterial({roughness:.75,color:new THREE.Color(2.2,2.2,2.2)})), bookG=()=>new THREE.BoxGeometry(1,1,1), scrollG=()=>{const g=new THREE.CylinderGeometry(1,1,1,8);g.rotateX(PI/2);return g};
+const BOOKC=[0x5a2a22,0x2f3d34,0x3a3048,0x6b5230,0x27323f,0x6e4a2c,0x4a1f1c,0x7c6a4c,0x2c2420,0x1f3836];
+const bookM=lit(new THREE.MeshStandardMaterial({roughness:.62,color:new THREE.Color(2.2,2.2,2.2)}),{book:true}), scrollM=lit(new THREE.MeshStandardMaterial({roughness:.8,vertexColors:true}));
+// a bound book, 1 x 1 x 1 with a rounded spine towards +z; full: every side, for books that lie about
+const bookG=(full=false)=>{const n=MOBILE?3:4,p=[],q=[],arc=[];for(let i=0;i<=n;i++){const x=i/n-.5;arc.push([x,.46+.04*(1-4*x*x),x*.32])}
+  const quad=(a,b,c,d,na,nb=na,nc=nb,nd=na)=>{for(const [v,m] of [[a,na],[b,nb],[c,nc],[a,na],[c,nc],[d,nd]]){p.push(...v);q.push(...m)}};
+  for(let i=0;i<n;i++){const [x,z,k]=arc[i],[X,Z,K]=arc[i+1];quad([x,-.5,z],[X,-.5,Z],[X,.5,Z],[x,.5,z],[k,0,1],[K,0,1]);quad([x,.5,z],[X,.5,Z],[X,.5,-.5],[x,.5,-.5],[0,1,0]);if(full)quad([x,-.5,-.5],[X,-.5,-.5],[X,-.5,Z],[x,-.5,z],[0,-1,0])}
+  quad([.5,-.5,.46],[.5,-.5,-.5],[.5,.5,-.5],[.5,.5,.46],[1,0,0]);quad([-.5,-.5,-.5],[-.5,-.5,.46],[-.5,.5,.46],[-.5,.5,-.5],[-1,0,0]);if(full)quad([.5,-.5,-.5],[-.5,-.5,-.5],[-.5,.5,-.5],[.5,.5,-.5],[0,0,-1]);
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(q,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(p.flatMap((v,i)=>i%3?[]:[p[i]+p[i+2],p[i+1]]),2));return g};
+// a rolled handscroll on a dark roller, end towards +z
+const scrollG=()=>{const g=lathe([[1,-1],[1,.42],[.93,.45],[.34,.45],[.34,.56],[0,.57]],MOBILE?6:8).toNonIndexed();g.rotateX(PI/2);const P=g.attributes.position,c=[];for(let i=0;i<P.count;i++){const l=Math.hypot(P.getX(i),P.getY(i)),k=P.getZ(i)>.5?.16:l<.5?.5:1;c.push(k,k*.95,k*.88)}g.setAttribute('color',new THREE.Float32BufferAttribute(c,3));return g};
 function shelves(ax,f,a,b,dir){                    // floor-to-ceiling; dir points into the room
   const y0=LOW,y1=3.2,d=.36,c=f+dir*(d/2+.13),n=11,L=b-a,bays=Math.round(L/1.15),W=(p,y,sp,sy,sd,o)=>ax==='x'?box('cedar',p,y,c,sp,sy,sd,o):box('cedar',c,y,p,sd,sy,sp,o);
   strip('board',ax,f+dir*.15,a,b,y0,y1,.03);for(let i=0;i<=n;i++)W((a+b)/2,lerp(y0+.1,y1,i/n),L,.035,d);for(let i=0;i<=bays;i++)W(lerp(a,b,i/bays),(y0+y1)/2,.05,y1-y0,d+.03);W((a+b)/2,y1-.03,L+.1,.14,d+.08);W((a+b)/2,y0+.05,L+.05,.12,d+.06);
-  const step=(y1-y0-.1)/n;for(let i=0;i<bays;i++)for(let j=0;j<n;j++){const s=lerp(a,b,i/bays)+.05,e=lerp(a,b,(i+1)/bays)-.05,y=lerp(y0+.1,y1,j/n)+.02,k=rnd();
-    if(k<.16){for(let q=0;q<7;q++){const p=s+.09+(q%4)*.13+(q>3?.065:0),m=ax==='x'?mat4(p,y+.06+(q>3?.1:0),c,0,0,0,.055,.055,.3):mat4(c,y+.06+(q>3?.1:0),p,0,PI/2,0,.055,.055,.3);inst('scrolls',scrollG,bookM,m,[0xd9c9a4,0xc2ac80,0xe6d9ba][q%3])}continue}
-    let p=s;const fill=rnd()<.2?.6:1;while(p<s+(e-s)*fill){const w=rr(.035,MOBILE?.13:.085),h=rr(.21,step-.09),dd=rr(.2,.28);if(p+w>e)break;
-      const m=ax==='x'?mat4(p+w/2,y+h/2,c+dir*.02,0,0,0,w*.93,h,dd):mat4(c+dir*.02,y+h/2,p+w/2,0,0,0,dd,h,w*.93);inst('books',bookG,bookM,m,new THREE.Color(BOOKC[Math.floor(rnd()*8)]).multiplyScalar(rr(.7,1.5)));p+=w}}
+  const step=(y1-y0-.1)/n,sg=ax==='x'?dir:-dir,ry=ax==='x'?(dir>0?0:PI):dir*PI/2,at=(p,y,o,rz,w,h,d)=>ax==='x'?mat4(p,y,c+dir*o,0,ry,rz,w,h,d):mat4(c+dir*o,y,p,0,ry,rz,w,h,d);
+  const book=(p,y,w,h,d,rz,col)=>inst('books',bookG,bookM,at(p,y,.15-d/2,rz,w,h,d),col),dye=()=>new THREE.Color(BOOKC[Math.floor(rnd()*BOOKC.length)]).multiplyScalar(rr(.7,1.5)),W0=MOBILE?.045:.028,W1=MOBILE?.11:.075;
+  for(let i=0;i<bays;i++)for(let j=0;j<n;j++){const s=lerp(a,b,i/bays)+.035,e=lerp(a,b,(i+1)/bays)-.035,y=lerp(y0+.1,y1,j/n)+.02,k=rnd();
+    if(k<.09){for(let q=0;q<7;q++)inst('scrolls',scrollG,scrollM,at(s+.12+(q%4)*.125+(q>3?.062:0),y+.056+(q>3?.1:0),rr(-.03,.03),rnd()*6,.054,.054,.24),[0xd9c9a4,0xc2ac80,0xe6d9ba][q%3])}
+    let p=k<.09?s+.62:s,end=rnd()<.3?lerp(s,e,rr(.55,.85)):e;
+    while(p<end-.03){const m=rnd()<.45?1:3+Math.floor(rnd()*5),w=rr(W0,W1),h=rr(.2,step-.07),d=rr(.19,.27),col=dye();   // single books, and sets that match
+      for(let q=0;q<m&&p+w<=end;q++){book(p+w/2,y+h/2,w*.96,h,d-rr(0,.012),0,col);p+=w}if(p+w>end)break}
+    if(e-p>.13){const t=rnd();
+      if(t<.5){const w=rr(W0,W1),h=rr(.2,step-.08),q=rr(.16,.3);if(p+h*Math.sin(q)+w<e)book(p+h/2*Math.sin(q)+w/2*Math.cos(q),y+h/2*Math.cos(q)+w/2*Math.sin(q),w,h,.23,q*sg,dye())}   // one leans on its neighbours
+      else if(e-p>.27&&t<.8){let u=y;for(let q=0;q<3;q++){const w=rr(.03,.055),h=rr(.2,.25);book((p+e)/2,u+w/2,w,h,.2,PI/2,dye());u+=w}}                                                // a short pile
+      else if(e-p>.2&&y>-.6){const X=(p+e)/2,Z=c+dir*.02;add('lacquer',lathe([[0,0],[.035,0],[.062,.05],[.06,.1],[.028,.145],[.026,.17],[.036,.185]],14),ax==='x'?mat4(X,y,Z):mat4(Z,y,X),[0x7f9a86,0x54646a,0x9a7434][j%3])}}}
   ax==='x'?block(a,b,f,f+dir*.55):block(f,f+dir*.55,a,b)}
-shelves('x',0,-17.75,-5.85,1);shelves('z',-18,.55,5.8,1);shelves('x',6,-15.05,-5.85,-1);shelves('z',-5.6,.55,1.75,-1);shelves('z',-5.6,4.25,5.45,-1);
+shelves('x',0,-17.75,-5.85,1);shelves('z',-18,.55,5.8,1);shelves('x',6,-15.05,-5.85,-1);shelves('z',-5.6,.55,1.75,-1);shelves('z',-5.6,4.25,5.45,-1);seed=MOBILE?1495773009:841247394;   // so what is laid out after the library stays where it was
+
 {const x=-5.72,z=3;                                // hearth on the east wall
   box('block',x-.22,1,z,.62,4.5,2.3);box('carve',x-.62,LOW+.1,z,1.15,.2,2.3);box('carve',x-.6,.35,z,.42,.2,2.4);for(const s of [-1,1])box('carve',x-.6,LOW+.75,z+s*.88,.4,1.3,.46);box('carve',x-.6,.12,z,.4,.34,2.2);
   box('lacquer',x-.54,LOW+.7,z,.02,1.15,1.3,{col:0x0a0706});for(let i=0;i<4;i++)limb('bark',[x-.75,LOW+.28+i*.07,z-.38+i*.05],[x-.78+rr(-.06,.06),LOW+.3+i*.08,z+.38-i*.04],.06,.055,0x4a3024,8);
   inst('embers',cubeG,fireGlow,mat4(x-.74,LOW+.24,z,0,0,0,.24,.05,.7));lamp(x-1.05,LOW+.7,z,2.4,{fire:1});block(x-1.25,-5.6,z-1.2,z+1.2);cyl('lacquer',x-.62,.45,z-.7,.07,.09,.26,{col:0x54646a});cyl('lacquer',x-.62,.45,z+.75,.1,.06,.16,{col:0x5a6a5c})}
 prop('rugteal',[[-9.3,LOW,3,0,4.3,.026,3.27]],()=>{soft(-9.4,LOW,3,4.6,.03,3.2,0x33402f,{e:.1});soft(-9.4,LOW+.01,3,4.2,.03,2.8,0x5a6247,{e:.1})});
 for(const z of [2.1,3.9]){prop('armchair',[[-8.55,LOW+.04,z,PI/2+(z<3?-.16:.16),.95,1.1,.88]],()=>{soft(-8.5,LOW+.04,z,.95,.3,.9,0x4d3426,{e:.22});soft(-8.95,LOW+.2,z,.28,.62,.86,0x5a3e2e,{e:.3,rz:.14});for(const s of [-.45,.45])soft(-8.5,LOW+.2,z+s,.84,.26,.17,0x5a3e2e,{e:.3})});block(-9.15,-8,z-.5,z+.5)}
-prop('teatable',[[-13.5,LOW,3,0,1.2,.395,1.05],[-12.3,LOW,3,0,1.2,.395,1.05]],()=>{box('cedar',-12.9,LOW+.36,3,2.4,.07,1.05);for(const a of [-1.05,1.05])for(const b of [-.4,.4])box('cedar',-12.9+a,LOW+.17,3+b,.09,.34,.09)});block(-14.1,-11.7,2.45,3.55);for(let i=0;i<4;i++)box('cloth',-13.6+rr(-.02,.02),LOW+.42+i*.05,2.9,.32,.045,.42,{ry:rr(-.3,.3),col:BOOKC[i]});box('cloth',-12.6,LOW+.4,3.05,.5,.02,.34,{ry:.2,col:0xe6d9ba});
+prop('teatable',[[-13.5,LOW,3,0,1.2,.395,1.05],[-12.3,LOW,3,0,1.2,.395,1.05]],()=>{box('cedar',-12.9,LOW+.36,3,2.4,.07,1.05);for(const a of [-1.05,1.05])for(const b of [-.4,.4])box('cedar',-12.9+a,LOW+.17,3+b,.09,.34,.09)});block(-14.1,-11.7,2.45,3.55);for(let i=0;i<4;i++)inst('booksfull',()=>bookG(true),bookM,mat4(-13.6+rr(-.02,.02),LOW+.42+i*.05,2.9,0,rr(-.3,.3),PI/2,.048,.36-i*.03,.27-i*.015),new THREE.Color(BOOKC[i]).multiplyScalar(1.3));
+{const g=new THREE.PlaneGeometry(.47,.32,20,1),P=g.attributes.position,m=mat4(-12.6,LOW+.4,3.05,0,.2);g.rotateX(-PI/2);for(let i=0;i<P.count;i++){const u=Math.abs(P.getX(i))/.235;P.setY(i,.012+.034*Math.pow(Math.sin(PI*Math.pow(u,.55)*.86),.8)*(1-.35*u))}g.computeVertexNormals();   // an open book
+  add('page',g,m,0xffffff,'own');add('cloth',new THREE.BoxGeometry(.5,.01,.345),m.clone().multiply(mat4(0,.001,0)),0x4a1f1c);add('cloth',new THREE.BoxGeometry(.445,.018,.31),m.clone().multiply(mat4(0,.008,0)),0xd8c8a4);add('cloth',new THREE.BoxGeometry(.012,.002,.36),m.clone().multiply(mat4(.02,.028,.03,0,.06)),0x8c2d33)}
 soft(-12.9,LOW,4.05,.62,.12,.62,0x5d4a3c,{e:.35});andon(-11.95,2.8,LOW+.4,.36,.8);ball(-13.4,1.75,3,.27,3.3,.95);ball(-9.2,1.9,3,.24,3.3,.7);
 for(const s of [-.24,.24])limb('cedar',[-10.6+s,LOW,1.25],[-10.6+s,2.4,.56],.028,.028);for(let i=1;i<11;i++)limb('cedar',[-10.84,LOW+i*.33,1.25-i*.063],[-10.36,LOW+i*.33,1.25-i*.063],.02,.02,0xffffff,5);
 
