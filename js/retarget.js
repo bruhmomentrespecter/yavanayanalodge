@@ -304,6 +304,13 @@ export function jcmRules(extras) {
   return list.filter(r => r && typeof r === 'object' && r.morph !== undefined);
 }
 
+/** How a bone is turned on its parent at rest: from the bind pose, or as it was made where that does not say. */
+function restTurn(bone, rigs) {
+  const bind = rigs.find(g => g.bind.has(bone) && g.bind.has(bone.parent))?.bind, rest = new Quaternion();
+  (bind ? bind.get(bone.parent).clone().invert().multiply(bind.get(bone)) : madeOn(bone)).decompose(new Vector3(), rest, new Vector3());
+  return rest;
+}
+
 /** What a rule makes of a bone's turn from rest: the angle on one axis, carried from in0..in1 to out0..out1. NaN if the rule is unusable. */
 function ruleWeight(rule, delta) {
   const val = new Euler().setFromQuaternion(delta, 'XYZ')[String(rule.axis).toLowerCase()] * (rule.scale ?? 1), {in0, in1, out0 = 0, out1 = 1} = rule;
@@ -334,9 +341,7 @@ function driveMorphs(rigs, root) {
       for (const rule of rules) {
         const name = String(rule.bone), bone = named(mesh.skeleton.bones, name) || named(meshes.flatMap(m => m.skeleton.bones), name) || named(all.flatMap(m => m.skeleton.bones), name);
         if (!bone) { skip(rule, 'no such bone'); continue; }
-        const home = bind.has(bone) ? bind : rigs.find(g => g.bind.has(bone))?.bind, own = home?.get(bone), over = home?.get(bone.parent), rest = new Quaternion();
-        (own && over ? over.clone().invert().multiply(own) : madeOn(bone)).decompose(new Vector3(), rest, new Vector3());
-        const delta = rest.invert().multiply(bone.quaternion);
+        const delta = restTurn(bone, [{bind}, ...rigs]).invert().multiply(bone.quaternion);
         if (delta.w < 0) delta.set(-delta.x, -delta.y, -delta.z, -delta.w);
         const w = ruleWeight(rule, delta);
         if (!Number.isFinite(w)) { skip(rule, 'rule cannot be read'); continue; }
@@ -411,18 +416,58 @@ export function retargetPose(mesh, opts = {}) {
   return poseMeshes(mesh?.isSkinnedMesh && mesh.skeleton ? [[mesh]] : [], opts);
 }
 
-/** Puts a pose on everything skinned under root (body, hair, clothes), facing root's +Z. Same options and result as retargetPose. */
-export function poseFigure(root, opts = {}) {
-  let groups = [];   // meshes that have bones in common are one rig, and each bone is turned once
+/** The skinned meshes under root; those that have bones in common are one rig, and each bone is turned once. */
+function groupsOf(root) {
+  let groups = [];
   root.updateWorldMatrix(true, true);
   root.traverse(o => {
     if (!o.isSkinnedMesh || !o.skeleton) return;
     const bones = new Set(o.skeleton.bones), near = g => g.some(m => m.skeleton === o.skeleton || m.skeleton.bones.some(b => b && bones.has(b)));
     groups = [...groups.filter(g => !near(g)), [...groups.filter(near).flat(), o]];
   });
-  const out = poseMeshes(groups, {...opts, root});
+  return groups;
+}
+
+/** Puts a pose on everything skinned under root (body, hair, clothes), facing root's +Z. Same options and result as retargetPose. */
+export function poseFigure(root, opts = {}) {
+  const out = poseMeshes(groupsOf(root), {...opts, root});
   root.updateMatrixWorld(true);
   return out;
+}
+
+/** A bone's name as it may be shown: without anything that looks like a path. */
+export const boneName = b => nameOf(b).split(/[\\/|]/).pop().slice(0, 80);
+
+/** What hangs from the pelvis and is no part of the body as posed: neither a bone the pose turns, nor on the way to one, nor a lone helper.
+    loose: all such bones, to be left out when looking for what the figure stands on. chains: the unbranched runs of three joints or more
+    among them, [{bones, tip, rest}]; tip is an end marker after the last bone, if there is one, and rest each bone's turn on its parent. */
+export function looseBones(root, {map} = {}) {
+  const rigs = groupsOf(root).map(g => readRig(g, map)), body = new Set(rigs.flatMap(g => [g.found, g.twists, g.pivots].flatMap(o => Object.values(o))));
+  const loose = new Set(), chains = [], seen = new Set(), below = b => b.children.filter(c => c.isBone), marker = b => !below(b).length && /(^|[^a-z])(end|nub)$/i.test(nameOf(b));
+  const joints = b => below(b).filter(c => !marker(c)), long = b => 1 + Math.max(0, ...joints(b).map(long)), leads = b => body.has(b) || below(b).some(leads);
+  const runs = first => {
+    const bones = [first];
+    for (let last = first; ;) {
+      const next = joints(last), on = next.length > 1 ? next.filter(b => joints(b).length) : next;   // a single bone beside the chain is a helper
+      if (on.length !== 1) {
+        if (bones.length > 2) chains.push({bones, tip: next.length ? null : below(last).find(marker) || null, rest: bones.map(b => restTurn(b, rigs))});
+        on.forEach(runs);
+        return;
+      }
+      bones.push(last = on[0]);
+    }
+  };
+  const search = b => {
+    if (seen.has(b)) return;
+    seen.add(b);
+    for (const c of below(b)) {
+      if (body.has(c)) continue;
+      if (leads(c)) search(c);   // a second pelvis bone, or a joint that carries a leg
+      else if (long(c) > 1) { c.traverse(o => o.isBone && loose.add(o)); runs(c); }
+    }
+  };
+  for (const g of rigs) if (g.found.hips) search(g.found.hips);
+  return {loose, chains};
 }
 
 /** A pose with some joints bent more or less, in degrees; 0 leaves it as it was. The pose handed in is not changed.
