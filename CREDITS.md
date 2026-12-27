@@ -16,13 +16,14 @@ These five need their credit lines kept with the project.
   Created by editing images from ColBase: Integrated Collections Database of the National Institutes for Cultural
   Heritage, Japan (https://colbase.nich.go.jp/collection_items/tnm/A-10471). Modified: cropped, resized, recompressed.
 
-- **Two rugs, the daybeds, the round table, and the show room's chairs, sofa, tray tables and bar stools** (`rugrust`, `rugteal`,
-  `daybed`, `roundtable`, `loungechair`, `chesterfield`, `traytable`, `barstool`) from
+- **Two rugs, the daybeds, the round tables, the lower bedrooms' beds, the brass lamps, and the show room's chairs, sofa, cabinets, tray
+  tables and bar stools** (`rugrust`, `rugteal`, `daybed`, `roundtable`, `bed`, `tablelamp`, `velvetchair`, `chesterfield`, `barcabinet`,
+  `traytable`, `barstool`) from
   [Amazon Berkeley Objects](https://amazon-berkeley-objects.s3.amazonaws.com/index.html), licensed under
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Models: Amazon.com. Dataset: Matthieu Guillaumin, Thomas Dideriksen,
   Kenan Deng, Himanshu Arora (Amazon.com), Jasmine Collins and Jitendra Malik (UC Berkeley). Items B075Z99LGW, B075Z8Z377,
-  B075X4F578, B075Z8WD59, B075X4N3J5, B07MJL5SZB, B07B7P51PW, B07MF1S4YM. Modified: fewer triangles, textures resized, resized and
-  tinted in the page; the chairs' and sofa's fabric made neutral grey first.
+  B075X4F578, B075Z8WD59, B075QK52HW, B075X2FZSM, B075X4F3RQ, B07MJL5SZB, B07B77VXN8, B07B7P51PW, B07MF1S4YM. Modified: fewer triangles, textures resized, resized and
+  tinted in the page; the sofa's fabric made neutral grey first.
 
 ## Hanging scrolls
 
@@ -87,7 +88,7 @@ The wooden mannequin (`assets/models/bow.glb`, and standing in `figure.glb`) was
 | [Side Table 01](https://polyhaven.com/a/side_table_01) | bedside tables |
 | [Island Tree 01](https://polyhaven.com/a/island_tree_01) | garden oaks; leaves also used for holly, hawthorn, bamboo and the far woods |
 | [Island Tree 02](https://polyhaven.com/a/island_tree_02) | wide garden oaks |
-| [Fir Sapling Medium](https://polyhaven.com/a/fir_sapling_medium) | yew foliage |
+| [Fir Sapling Medium](https://polyhaven.com/a/fir_sapling_medium) | yew and pine foliage |
 | [Kloofendal Overcast Puresky](https://polyhaven.com/a/kloofendal_overcast_puresky) | sky and reflections |
 
 ## Surfaces
