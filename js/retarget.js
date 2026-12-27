@@ -304,6 +304,13 @@ export function jcmRules(extras) {
   return list.filter(r => r && typeof r === 'object' && r.morph !== undefined);
 }
 
+/** How a bone is turned on its parent at rest: from the bind pose, or as it was made where that does not say. */
+function restTurn(bone, rigs) {
+  const bind = rigs.find(g => g.bind.has(bone) && g.bind.has(bone.parent))?.bind, rest = new Quaternion();
+  (bind ? bind.get(bone.parent).clone().invert().multiply(bind.get(bone)) : madeOn(bone)).decompose(new Vector3(), rest, new Vector3());
+  return rest;
+}
+
 /** What a rule makes of a bone's turn from rest: the angle on one axis, carried from in0..in1 to out0..out1. NaN if the rule is unusable. */
 function ruleWeight(rule, delta) {
   const val = new Euler().setFromQuaternion(delta, 'XYZ')[String(rule.axis).toLowerCase()] * (rule.scale ?? 1), {in0, in1, out0 = 0, out1 = 1} = rule;
@@ -334,9 +341,7 @@ function driveMorphs(rigs, root) {
       for (const rule of rules) {
         const name = String(rule.bone), bone = named(mesh.skeleton.bones, name) || named(meshes.flatMap(m => m.skeleton.bones), name) || named(all.flatMap(m => m.skeleton.bones), name);
         if (!bone) { skip(rule, 'no such bone'); continue; }
-        const home = bind.has(bone) ? bind : rigs.find(g => g.bind.has(bone))?.bind, own = home?.get(bone), over = home?.get(bone.parent), rest = new Quaternion();
-        (own && over ? over.clone().invert().multiply(own) : madeOn(bone)).decompose(new Vector3(), rest, new Vector3());
-        const delta = rest.invert().multiply(bone.quaternion);
+        const delta = restTurn(bone, [{bind}, ...rigs]).invert().multiply(bone.quaternion);
         if (delta.w < 0) delta.set(-delta.x, -delta.y, -delta.z, -delta.w);
         const w = ruleWeight(rule, delta);
         if (!Number.isFinite(w)) { skip(rule, 'rule cannot be read'); continue; }
@@ -411,18 +416,74 @@ export function retargetPose(mesh, opts = {}) {
   return poseMeshes(mesh?.isSkinnedMesh && mesh.skeleton ? [[mesh]] : [], opts);
 }
 
-/** Puts a pose on everything skinned under root (body, hair, clothes), facing root's +Z. Same options and result as retargetPose. */
-export function poseFigure(root, opts = {}) {
-  let groups = [];   // meshes that have bones in common are one rig, and each bone is turned once
+/** The skinned meshes under root; those that have bones in common are one rig, and each bone is turned once. */
+function groupsOf(root) {
+  let groups = [];
   root.updateWorldMatrix(true, true);
   root.traverse(o => {
     if (!o.isSkinnedMesh || !o.skeleton) return;
     const bones = new Set(o.skeleton.bones), near = g => g.some(m => m.skeleton === o.skeleton || m.skeleton.bones.some(b => b && bones.has(b)));
     groups = [...groups.filter(g => !near(g)), [...groups.filter(near).flat(), o]];
   });
-  const out = poseMeshes(groups, {...opts, root});
+  return groups;
+}
+
+/** Puts a pose on everything skinned under root (body, hair, clothes), facing root's +Z. Same options and result as retargetPose. */
+export function poseFigure(root, opts = {}) {
+  const out = poseMeshes(groupsOf(root), {...opts, root});
   root.updateMatrixWorld(true);
   return out;
+}
+
+/** A bone's name as it may be shown: without anything that looks like a path. */
+export const boneName = b => nameOf(b).split(/[\\/|]/).pop().slice(0, 80);
+
+/** The bones that really hold skin: some point of a mesh follows them by more than a trace. */
+function holding(root, least = .05) {
+  const out = new Set();
+  root.traverse(o => {
+    const {skinIndex: at, skinWeight: w} = o.isSkinnedMesh ? o.geometry.attributes : {};
+    if (!at || !w) return;
+    const on = new Uint8Array(o.skeleton.bones.length);
+    for (let i = 0; i < at.count; i++) for (let c = 0; c < 4; c++) if (w.getComponent(i, c) > least) on[at.getComponent(i, c)] = 1;
+    o.skeleton.bones.forEach((b, i) => { if (b && on[i]) out.add(b); });
+  });
+  return out;
+}
+
+/** What hangs from the pelvis and is no part of the body as posed: neither a bone the pose turns, nor on the way to one, nor a lone helper.
+    loose: all such bones with everything below them, to be left out when looking for what the figure stands on.
+    chains: those that can swing, [{bones, tip, rest}]: from each topmost bone that holds skin, the longest way down through such bones, if it
+    has three joints or more. Shorter side branches just go along. Bones no skin follows, and anything called skirt, never swing.
+    tip is a bone after the last one, if there is any, and rest each bone's turn on its parent. */
+export function looseBones(root, {map} = {}) {
+  const rigs = groupsOf(root).map(g => readRig(g, map)), body = new Set(rigs.flatMap(g => [g.found, g.twists, g.pivots].flatMap(o => Object.values(o))));
+  const loose = new Set(), chains = [], seen = new Set(), skin = holding(root), below = b => b.children.filter(c => c.isBone), marker = b => !below(b).length && /(^|[^a-z])(end|nub)$/i.test(nameOf(b));
+  const long = b => 1 + Math.max(0, ...below(b).filter(c => !marker(c)).map(long)), leads = b => body.has(b) || below(b).some(leads), skirt = b => /^skirt/.test(readName(nameOf(b)).key);
+  const reach = l => l.slice(1).reduce((s, b) => s + b.position.length(), 0);
+  // the way down with the most joints, the longer one if two have as many; it ends at the last bone that holds skin
+  const path = b => {
+    if (skirt(b)) return [];
+    const on = below(b).map(path).filter(l => l.length).sort((p, q) => q.length - p.length || reach(q) - reach(p))[0];
+    return on ? [b, ...on] : skin.has(b) ? [b] : [];
+  };
+  const hang = b => {
+    if (skirt(b)) return;
+    if (!skin.has(b)) { below(b).forEach(hang); return; }   // only a holder: what it carries is looked at one by one
+    const bones = path(b), last = bones.at(-1);
+    if (bones.length > 2) chains.push({bones, tip: below(last)[0] || null, rest: bones.map(b => restTurn(b, rigs))});
+  };
+  const search = b => {
+    if (seen.has(b)) return;
+    seen.add(b);
+    for (const c of below(b)) {
+      if (body.has(c)) continue;
+      if (leads(c)) search(c);   // a second pelvis bone, or a joint that carries a leg
+      else if (long(c) > 1) { c.traverse(o => o.isBone && loose.add(o)); hang(c); }
+    }
+  };
+  for (const g of rigs) if (g.found.hips) search(g.found.hips);
+  return {loose, chains};
 }
 
 /** A pose with some joints bent more or less, in degrees; 0 leaves it as it was. The pose handed in is not changed.
