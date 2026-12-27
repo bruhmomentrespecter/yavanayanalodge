@@ -357,7 +357,7 @@ function soft(x,y,z,w,h,d,col,o={}){              // cushions, futons, upholster
   g.computeVertexNormals();add('cloth',g,mat4(x,y+h/2,z,o.rx||0,o.ry||0,o.rz||0),col)}
 // a cloth laid over a bed: flat top x0..x1, z0..z1 at height top, falling over each side by hang [x0,x1,z0,z1] in soft folds, to the floor at most.
 // puff/q: quilted squares; tuft: buttoned hollows instead; hem: colour of the cord round the edge
-function coverlet(key,[x0,x1,z0,z1],top,hang,{col=0xffffff,R=.07,puff=0,q=.4,tuft=0,fold=.03,floor=-9,hem,hr=.012,crease=.012}={}){
+function coverlet(key,[x0,x1,z0,z1],top,hang,{col=0xffffff,R=.07,puff=0,q=.4,tuft=0,fold=.03,floor=-1e3,hem,hr=.012,crease=.012}={}){
   const A=R*PI/2-R,st=MOBILE?.1:.065,s0=x0-hang[0]-A,s1=x1+hang[1]+A,t0=z0-hang[2]-A,t1=z1+hang[3]+A,nu=Math.ceil((s1-s0)/st),nv=Math.ceil((t1-t0)/st),g=new THREE.PlaneGeometry(1,1,nu,nv),P=g.attributes.position;
   for(let i=0;i<P.count;i++){const s=lerp(s0,s1,P.getX(i)+.5),t=lerp(t0,t1,.5-P.getY(i)),a=s<x0+R?s-x0-R:s>x1-R?s-x1+R:0,b=t<z0+R?t-z0-R:t>z1-R?t-z1+R:0,e=Math.hypot(a,b),dx=e?a/e:0,dz=e?b/e:0,far=e>R*PI/2;
     let out=far?R:R*Math.sin(e/R),dn=far?R+e-R*PI/2:R*(1-Math.cos(e/R));const up=far?0:Math.cos(e/R);
@@ -506,7 +506,7 @@ function roof(o,i,y0,y1,lift=.45){y1=y0+(y1-y0)*.84;lift*=.1;const c0=(buckets.r
   add('roof',g,null,col,'own');
   {const b=buckets.roof;for(let q=c0;q<b.c.length;q+=3){const k=(q-c0)/3,t=Math.floor(k/6/S)%K,up=(t+[0,1,1,0,1,0][k%6])/K,X=b.p[q],Z=b.p[q+2],n=noise(X*1.1+9,Z*1.1+9),m=sm(.5,1.15,up*.75+n*.6)*.75+(n>.72&&up<.2?.4:0),l=sm(.8,1,up)*sm(.45,.7,noise(X*2.3,Z*2.3))*.6;   // moss, then lichen, toward the ridge
     b.c[q]=lerp(lerp(1,.62,m),1.5,l);b.c[q+1]=lerp(lerp(1,.8,m),1.2,l);b.c[q+2]=lerp(lerp(1,.3,m),.38,l)}
-    const L=Math.max(i[1]-i[0],i[3]-i[2]),ax=i[1]-i[0]>=i[3]-i[2];for(let q=0;q<L*1.6;q++){const u=rr(-.5,.5);add('ground',new THREE.SphereGeometry(1,8,5),mat4((i[0]+i[1])/2+(ax?u*(i[1]-i[0]):rr(-.25,.25)),y1+rr(.02,.22),(i[2]+i[3])/2+(ax?rr(-.25,.25):u*(i[3]-i[2])),0,rr(0,6),0,rr(.15,.4),.09,rr(.12,.26)),0xd8d8b0)}}
+    const L=Math.max(i[1]-i[0],i[3]-i[2]),ax=i[1]-i[0]>=i[3]-i[2];const closed=Math.min(i[1]-i[0],i[3]-i[2])<3;for(let q=0;q<L*1.6;q++){const u=rr(-.5,.5),m=mat4((i[0]+i[1])/2+(ax?u*(i[1]-i[0]):rr(-.25,.25)),y1+rr(.02,.22),(i[2]+i[3])/2+(ax?rr(-.25,.25):u*(i[3]-i[2])),0,rr(0,6),0,rr(.15,.4),.09,rr(.12,.26));if(closed)add('ground',new THREE.SphereGeometry(1,8,5),m,0xd8d8b0)}}   // a roof left open in the middle has no ridge for it to sit on
   const cx=(i[0]+i[1])/2,cz=(i[2]+i[3])/2;           // ridge cap, fascia, soffit rafters
   if(i[1]-i[0]<3||i[3]-i[2]<3)box('carve',cx,y1+.02,cz,i[1]-i[0]+.3,.2,i[3]-i[2]+.3,{col:0xa9b2ac});
   for(let sd=0;sd<4;sd++)for(let b=0;b<S;b++){const A=pt(0,sd,b/S),B=pt(0,sd,(b+1)/S);limb('cedar',[A[0],A[1]-.13,A[2]],[B[0],B[1]-.13,B[2]],.19,.19,0xffffff,4)}
@@ -635,17 +635,31 @@ const mergeG=list=>{const P=[],Nn=[],Uu=[];for(const [g0,x,y,z,ry=0] of list){co
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(Nn,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(Uu,2));return g};
 const ironM=lit(new THREE.MeshStandardMaterial({color:0x4a443d,roughness:.5,flatShading:true})),stoneM=lit(new THREE.MeshStandardMaterial({map:T.rock,color:new THREE.Color(1.7,1.68,1.58),roughness:.9}));
 const candleG=()=>new THREE.CylinderGeometry(.5,.5,1,14);
+// every candle placed below is built, once all are known, from a wax body (melted hollow, runs, a foot of spilt wax; brightest under the flame) and a flame on its wick
+const waxM=new THREE.MeshBasicMaterial({vertexColors:true}),flameM=new THREE.MeshBasicMaterial({vertexColors:true});
+if(!CALM){flameM.onBeforeCompile=q=>{q.uniforms.uTime=U.time;q.vertexShader='uniform float uTime;\n'+q.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+  #ifdef USE_INSTANCING
+    float fp=dot(instanceMatrix[3].xyz,vec3(13.1,7.7,17.3)),fy=max(position.y-.1,0.);
+    transformed.x+=fy*fy*(.1*sin(uTime*5.3+fp)+.06*sin(uTime*11.7+fp*2.));transformed.z+=fy*fy*.09*sin(uTime*6.9+fp*1.7);transformed.y+=fy*.09*sin(uTime*8.3+fp*3.);
+  #endif`)}}
+const waxG=()=>{const n=MOBILE?9:14,g=lathe([[0,-.5],[.6,-.5],[.57,-.475],[.505,-.44],[.495,-.1],[.495,.2],[.505,.42],[.475,.5],[.4,.49],[.33,.43],[0,.42]],n),P=g.attributes.position,c=[];
+  for(let i=0;i<P.count;i++){const x=P.getX(i),y=P.getY(i),z=P.getZ(i),l=Math.hypot(x,z),a=Math.atan2(z,x),run=Math.pow(.5+.5*Math.sin(a*3+1.3*Math.sin(a*2)),5)*sm(-.52,.3,y),k=l>.45&&y>-.49?1+.15*run:1;
+    P.setXYZ(i,x*k,y+(y>.45?.035*Math.sin(a*2+.7)-.02:0),z*k);const b=l<.36&&y>.4?2.2:lerp(.3,1.5,Math.pow(clamp(y+.5),1.5));c.push(b,Math.pow(b,1.15),Math.pow(b,1.4))}
+  g.computeVertexNormals();g.setAttribute('color',new THREE.Float32BufferAttribute(c,3));return g};
+const flameG=()=>{const w=new THREE.CylinderGeometry(.03,.04,.34,5).toNonIndexed(),f=lathe([[.02,.02],[.15,.1],[.2,.24],[.17,.44],[.1,.68],[.04,.88],[0,1]],MOBILE?7:10).toNonIndexed(),n=w.attributes.position.count,g=mergeG([[w,0,0,0],[f,0,0,0]]),P=g.attributes.position,c=[];
+  for(let i=0;i<P.count;i++){const y=P.getY(i),t=sm(.02,.3,y),u=sm(.5,1,y);i<n?c.push(.05,.03,.02):c.push(lerp(.3,1.7,t),lerp(.25,1.15,t)*(1-.4*u),lerp(.55,.5,t)*(1-.75*u))}g.setAttribute('color',new THREE.Float32BufferAttribute(c,3));return g};
+const cup=(x,y,z,col=0xe5d8bf,tea=0x6b4a1c,k=1)=>{add('lacquer',lathe([[0,0],[.022,0],[.023,.007],[.036,.022],[.042,.045],[.044,.064],[.04,.064],[.036,.045],[.03,.03]],20),mat4(x,y,z,0,0,0,k),col);cyl('lacquer',x,y+.044*k,z,.0365*k,.0365*k,.002,{col:tea,n:18})};
 // hammered-iron hanging lantern: eight-sided cage, riveted bands, amber horn panes
 const cageG=()=>{const L=[],c=(a,b,h,y,n=8)=>L.push([new THREE.CylinderGeometry(a,b,h,n),0,y,0]);c(.16,1,.46,1.02);c(1.04,1.04,.1,.78);c(.1,.16,.2,1.3);c(.92,.8,.14,-.94);c(.3,.08,.2,-1.1);for(const y of [-.3,.3])L.push([new THREE.TorusGeometry(.86,.035,4,8).rotateX(PI/2),0,y,0]);
   for(let i=0;i<8;i++){const a=i*PI/4;L.push([new THREE.BoxGeometry(.075,1.7,.06),Math.sin(a)*.86,-.06,Math.cos(a)*.86,a])}return mergeG(L.map(([g,x,y,z,ry=0])=>{if(ry)g.rotateY(ry);return [g,x,y,z]}))};
 function ball(x,y,z,r,top,i=1,mat=ironM){r*=.82;inst(mat===ironM?'cage':'cageB',cageG,mat,mat4(x,y,z,0,rr(0,1),0,r));inst('glow',candleG,glow,mat4(x,y-.06*r,z,0,0,0,r*1.36,r*1.6,r*1.36));slatBox(x,(y+top)/2+r*.65,z,.014,top-y-r*1.3,.014);lamp(x,y,z,i*1.15)}
 const cubeG=()=>new THREE.BoxGeometry(1,1,1);
 
-const bowlG=()=>mergeG([[new THREE.CylinderGeometry(.17,.21,1,9),0,.5,0]]),dishG=()=>lathe([[0,0],[.15,0],[.23,.07],[.24,.12],[.2,.12],[.14,.05],[0,.05]],14);
+const bowlG=()=>lathe([[0,0],[.2,0],[.205,.05],[.18,.1],[.135,.17],[.115,.3],[.115,.55],[.135,.7],[.13,.74],[.16,.8],[.2,.93],[.2,1],[0,1]],MOBILE?14:22),dishG=()=>lathe([[0,0],[.15,0],[.215,.04],[.243,.085],[.243,.12],[.225,.128],[.205,.105],[.14,.055],[0,.05]],MOBILE?18:30);
 function andon(x,z,y=floorY(x,z),h=.62,i=.8){const s=h*.62;   // low limestone lamp with beeswax candles
   inst('lampstone',bowlG,stoneM,mat4(x,y,z,0,x+z,0,.82,s,.82));inst('lampdish',dishG,stoneM,mat4(x,y+s-.01,z));
   for(const [a,b,k] of [[-.06,.03,.19],[.065,.045,.14],[.01,-.075,.1]])inst('glowcandle',candleG,glow,mat4(x+a,y+s+.04+k/2,z+b,0,0,0,.075,k,.075));lamp(x,y+s+.25,z,i);block(x-.16,x+.16,z-.16,z+.16)}
-function sconce(x,y,z,i=.7){inst('glowcandle',candleG,glow,mat4(x,y,z,0,0,0,.1,.26,.1));inst('ironbits',cubeG,ironM,mat4(x,y-.15,z,0,0,0,.2,.03,.2));inst('ironbits',cubeG,ironM,mat4(x,y+.2,z,0,0,0,.18,.02,.18));for(const a of [-1,1])for(const b of [-1,1])inst('ironbits',cubeG,ironM,mat4(x+a*.08,y+.02,z+b*.08,0,0,0,.012,.35,.012));lamp(x,y,z,i)}
+function sconce(x,y,z,i=.7){inst('ironcap',()=>mergeG([[new THREE.CylinderGeometry(.03,.16,.07,4,1).rotateY(PI/4),0,.035,0],[new THREE.SphereGeometry(.018,8,6),0,.085,0],[new THREE.CylinderGeometry(.075,.055,.02,14),0,-.352,0],[new THREE.CylinderGeometry(.02,.006,.05,8),0,-.39,0]]),ironM,mat4(x,y+.21,z));inst('glowcandle',candleG,glow,mat4(x,y,z,0,0,0,.1,.26,.1));inst('ironbits',cubeG,ironM,mat4(x,y-.15,z,0,0,0,.2,.03,.2));inst('ironbits',cubeG,ironM,mat4(x,y+.2,z,0,0,0,.18,.02,.18));for(const a of [-1,1])for(const b of [-1,1])inst('ironbits',cubeG,ironM,mat4(x+a*.08,y+.02,z+b*.08,0,0,0,.012,.35,.012));lamp(x,y,z,i)}
 
 for(const [x,y,z,r] of [[-5.1,3.8,-8.4,.42],[-3.3,4.7,-10.6,.52],[.3,3.7,-11.2,.4],[.2,4.6,-7.8,.44]])ball(x,y,z,r,6.6,1.5);
 for(const z of [-12.75,-6.55]){ball(-8.55,3,z,.24,4.3,.85);ball(3.75,3,z,.24,4.3,.85)}
@@ -660,7 +674,7 @@ for(const [x,z,s,k] of [[-9.2,-12.5,.5,'pine'],[-9.2,-7.2,.5],[4.4,-12.5,.5],[4.
   for(let i=0;i<34*m;i++)vine(rr(HX0,HX1),4.5,HZ0-.26,rr(.3,1.2));
   for(const s of [-1,1])for(let i=0;i<4;i++)pad(-2.4+s*rr(.9,1.6),4.2,-5.4+rr(-.2,.2),.4,.3,.35,0x5f8040)}
 for(const [x,z] of [[-9.05,-8.9],[4.25,-8.9]]){slab('carve',x-.24,x+.24,z-1,z+1,.46,.1);for(const s of [-.7,.7])box('carve',x,.18,z+s,.36,.36,.24);block(x-.26,x+.26,z-1,z+1)}
-for(let i=0;i<3;i++){prop('bucket',[[-9.2,.05,-13.6+i*.36,i,.31,.21,.31]],()=>cyl('cedar',-9.2,.05,-13.6+i*.36,.13,.15,.2,{n:12}));soft(4.25,.46+i*.08,-8.35,.4,.08,.3,0xe8dcc6)}
+for(let i=0;i<3;i++){prop('bucket',[[-9.2,.05,-13.6+i*.36,i,.31,.21,.31]],()=>cyl('cedar',-9.2,.05,-13.6+i*.36,.13,.15,.2,{n:12}));for(const q of [0,.037])soft(4.25+(i-1)*.006,.461+i*.079+q,-8.35+(i%2)*.012,.4-.015*i,.034,.3-.01*i,[0xd9cbb0,0x7d8f8c,0xe2d6be][i],{e:.24,ry:(i-1)*.06});}
 
 { // cloister side: a blind arch behind the fall, and the Sleeping Hermaphroditus free-standing in the middle of the walk
   const ax=-2.4,wf=HZ1+.4,az=-2.4;for(const s of [-1,1]){box('carve',ax+s*.98,.09,wf+.07,.34,.18,.2,{col:0xc9c5b8});box('carve',ax+s*.98,.93,wf+.05,.22,1.56,.13,{col:0xc9c5b8});box('carve',ax+s*.98,1.76,wf+.07,.34,.12,.2,{col:0xc9c5b8});sconce(ax+s*.98,2.02,wf+.14,.95)}
@@ -680,7 +694,7 @@ for(let i=0;i<3;i++){prop('bucket',[[-9.2,.05,-13.6+i*.36,i,.31,.21,.31]],()=>cy
     coverlet('cloth',[X0+.02,X1-.02,-7.62,-7.22],.33,[.24,.24,.03,.03],{col:0x7c5a3c,R:.05,floor:.0,fold:.03,crease:.02,hem:0x5a3e2a,hr:.013});seed=s0}
   for(const s of [-1,1]){soft(-13.8+s*.7,.225,-4.95,.8,.2,.5,0xf8f3e8);soft(-13.8+s*.62,.34,-5.25,.5,.17,.36,0x7c7f56)}
   andon(-15.9,-4.7,0,.6,.95);andon(-11.65,-4.7,0,.6,.95);
-  prop('teatable',[[-11.62,0,-6.2,0,.5,.26,.9]],()=>box('cedar',-11.62,.13,-6.2,.5,.26,.9));cyl('lacquer',-11.62,.26,-6.4,.1,.07,.18,{col:0x39504c});
+  prop('teatable',[[-11.62,0,-6.2,0,.5,.26,.9]],()=>box('cedar',-11.62,.13,-6.2,.5,.26,.9));add('lacquer',vase([[0,0],[.055,0],[.085,.05],[.08,.12],[.045,.15],[.05,.17]]),mat4(-11.62,.26,-6.4),0x4c6a64);cup(-11.58,.26,-6.08,0x7a8f86);
   tokonoma(-14.2,-.12,2.6,'mountain','gakuo',-1);
   byobu(-17.55,-9.25,PI/2,6,'pine',.594,1.57,0);byobu(-17.55,-5.8,PI/2,6,'pine',.594,1.57,1);   // Hasegawa Tohaku's Pine Trees, both screens, life size
   prop('commode',[[-17.5,0,-2.4,PI/2,1.9,.9,.66]],()=>{box('cedar',-17.5,.45,-2.4,.7,.9,1.9);for(let i=0;i<3;i++)box('lacquer',-17.14,.2+i*.28,-2.4,.02,.23,1.76,{col:0x40281c})});block(-17.9,-17.1,-3.4,-1.4);
@@ -771,7 +785,7 @@ const drape=(x,z,w,h,ry,col,am=.07,top=2.7,tie=.5)=>{const g=new THREE.PlaneGeom
       for(let i=0;i<=c;i++){const [x,y,z]=put(i/c,1);add('cloth',lathe([[0,-.1],[.02,-.1],[.013,-.03],[.018,-.012],[0,0]],7),mat4(x,y,z),0xc79a4a)}}}
   for(const [x,z,w,d] of [[12.9,5.35,2.9,.95],[12.9,-.8,2.7,.9]]){const s=z>2?1:-1;prop('daybed',[[x,0,z,s>0?PI:0,w-.1,.74,d]],()=>{box('cedar',x,.12,z,w,.24,d);soft(x,.22,z,w-.06,.26,d-.04,0x3d4757,{e:.18});soft(x,.4,z+s*.3,w-.1,.42,.26,0x4a5568,{e:.25})});for(const [o,c] of [[-1.05,0xb88a3c],[-.6,0x8c2d33],[1,0xd9c5a0]])soft(x+o,.46,z+s*.1,.46,.4,.2,c,{rx:-s*.3});block(x-w/2,x+w/2,z-d/2,z+d/2)}
   for(const [x,z,c] of [[12,1.1,0x9c3a2c],[11.9,2.6,0xb88a3c],[12.5,3.6,0x2f4a52],[13.6,.5,0x7a2a3c],[14,3.9,0xb35a32],[13.9,.95,0xd9c5a0],[12.2,3.95,0x8c2d33]])soft(x,.04,z,.78,.2,.78,c,{ry:rnd()*2,e:.3});
-  prop('roundtable',[[12.95,.02,2.2,0,1.24,.37,1.24]],()=>{cyl('lacquer',12.95,.04,2.2,.3,.42,.3,{col:0x241512,n:28});cyl('lacquer',12.95,.34,2.2,.62,.62,.05,{col:0xa87c38,n:32})});prop('brasspot',[[12.8,.39,2.1,.5,.25,.22,.25]],()=>cyl('lacquer',12.8,.39,2.1,.08,.1,.16,{col:0xb07b32}));for(const a of [0,1.6,3.5])cyl('lacquer',12.95+.32*Math.cos(a),.39,2.2+.32*Math.sin(a),.035,.05,.06,{col:0xe5d8bf});block(12.45,13.45,1.7,2.7);
+  prop('roundtable',[[12.95,.02,2.2,0,1.24,.37,1.24]],()=>{cyl('lacquer',12.95,.04,2.2,.3,.42,.3,{col:0x241512,n:28});cyl('lacquer',12.95,.34,2.2,.62,.62,.05,{col:0xa87c38,n:32})});prop('brasspot',[[12.8,.39,2.1,.5,.25,.22,.25]],()=>cyl('lacquer',12.8,.39,2.1,.08,.1,.16,{col:0xb07b32}));for(const a of [0,1.6,3.5])cup(12.95+.32*Math.cos(a),.39,2.2+.32*Math.sin(a),0xe5d8bf);block(12.45,13.45,1.7,2.7);
   ball(12.9,2.3,2.2,.36,3.3,1,brassM);ball(11.5,2.6,.2,.2,3.3,.45,brassM);ball(11.5,2.45,4.4,.2,3.3,.45,brassM);andon(17.4,4.6,0,.7,.9);andon(17.4,-.5,0,.7,.9);
   for(const z of [1.3,2.7])shoji(17.74,z,1.5,PI/2,1.38,.95);shoji(10.38,3.55,0,PI/2,.95,2.2)}
 
@@ -795,8 +809,8 @@ function rail(x0,x1,z,y){for(const h of [.34,.62,.92])box('cedar',(x0+x1)/2,y+h,
 rail(-5.5,7.2,13.05,LOW);rail(-17.9,-5.7,13.05,LOW);
 postRow('x',12.95,[-5.4,-2.3,.8,3.9,7],-1.5,3.3);postRow('x',12.95,[-17.8,-14.8,-11.8,-8.8],-1.5,3.3);ranma('x',12.95,-5.6,7.2,2.35,3.2);ranma('x',12.95,-18,-5.7,2.35,3.2);
 for(const x of [-3.85,3.9])ball(x,1.6,11.3,.27,3.3,1);for(const x of [1.2,5.9]){prop('bench',[[x,LOW,10.02,0,1.8,.42,.45]],()=>{slab('cedar',x-.9,x+.9,9.8,10.25,LOW+.42,.08);for(const s of [-.7,.7])box('cedar',x+s,LOW+.18,10.02,.08,.36,.36)});block(x-.9,x+.9,9.7,10.25)}
-soft(1.2,LOW+.42,10.02,1.6,.08,.4,0x3d4757,{e:.18});soft(5.9,LOW+.42,10.02,1.6,.08,.4,0x3d4757,{e:.18});planter(6.75,12.2,.75,0,'pine',LOW);
-for(const [x,z,c] of [[-11.8,10.4,0x2f3f55],[-13.8,10.4,0x4d5a48],[-9.8,10.4,0x4d5a48]]){soft(x,LOW,z,.92,.07,.92,0x24282a,{e:.16});soft(x,LOW+.06,z,.58,.2,.58,c,{e:.45})}
+for(const x of [1.2,5.9])mattress([x-.82,x+.82,9.81,10.23],LOW+.42,LOW+.51,0x3d4757,0x9a8a62,.41);planter(6.75,12.2,.75,0,'pine',LOW);
+for(const [x,z,c] of [[-11.8,10.4,0x2f3f55],[-13.8,10.4,0x4d5a48],[-9.8,10.4,0x4d5a48]]){mattress([x-.47,x+.47,z-.47,z+.47],LOW,LOW+.1,0x2c3440,0x8a7a52,.47);soft(x,LOW+.085,z,.58,.2,.58,c,{e:.45})}
 prop('teatable',[[-11.8,LOW,11.75,0,1.2,.175,.42]],()=>{box('cedar',-11.8,LOW+.14,11.75,1.2,.07,.42);for(const s of [-.5,.5])box('cedar',-11.8+s,LOW+.06,11.75,.07,.12,.38)});add('lacquer',lathe([[0,0],[.08,0],[.14,.05],[.17,.14],[.16,.14],[.12,.05],[0,.03]],18),mat4(-12.05,LOW+.18,11.75),0xb07b32);cyl('lacquer',-11.55,LOW+.175,11.75,.06,.07,.08,{col:0x3c4c4a});limb('bark',[-11.55,LOW+.24,11.75],[-11.53,LOW+.45,11.75],.004,.003,0x8a5a3a,4);block(-12.4,-11.2,11.5,12);
 framed('enso','kells',-11.8,.42,6.2,1.2,0);box('plank',-11.8,LOW+.09,6.45,2.2,.18,.6);block(-12.9,-10.7,6,6.75);pad(-11.1,LOW+.62,6.45,.24,.13,.2,0x587a3e);pad(-11.32,LOW+.48,6.45,.17,.09,.15,0x4f7038);limb('bark',[-11.2,LOW+.25,6.45],[-11.12,LOW+.6,6.45],.03,.015,0x7b6659,6);box('lacquer',-11.18,LOW+.22,6.45,.42,.09,.26,{col:0x2b3b40});
 andon(-13.4,6.6,LOW,.62,.75);andon(-10.2,6.6,LOW,.62,.75);andon(-17.4,12,LOW,.5,.5);andon(-6.2,12,LOW,.5,.5);shoji(-17.4,6.24,LOW,0,.9,2.2);
@@ -836,7 +850,7 @@ shelves('x',0,-17.75,-5.85,1);shelves('z',-18,.55,5.8,1);shelves('x',6,-15.05,-5
 {const x=-5.72,z=3;                                // hearth on the east wall
   box('block',x-.22,1,z,.62,4.5,2.3);box('carve',x-.62,LOW+.1,z,1.15,.2,2.3);box('carve',x-.6,.35,z,.42,.2,2.4);for(const s of [-1,1])box('carve',x-.6,LOW+.75,z+s*.88,.4,1.3,.46);box('carve',x-.6,.12,z,.4,.34,2.2);
   box('lacquer',x-.54,LOW+.7,z,.02,1.15,1.3,{col:0x0a0706});for(let i=0;i<4;i++)limb('bark',[x-.75,LOW+.28+i*.07,z-.38+i*.05],[x-.78+rr(-.06,.06),LOW+.3+i*.08,z+.38-i*.04],.06,.055,0x4a3024,8);
-  inst('embers',cubeG,fireGlow,mat4(x-.74,LOW+.24,z,0,0,0,.24,.05,.7));lamp(x-1.05,LOW+.7,z,2.4,{fire:1});block(x-1.25,-5.6,z-1.2,z+1.2);cyl('lacquer',x-.62,.45,z-.7,.07,.09,.26,{col:0x54646a});cyl('lacquer',x-.62,.45,z+.75,.1,.06,.16,{col:0x5a6a5c})}
+  inst('embers',cubeG,fireGlow,mat4(x-.74,LOW+.24,z,0,0,0,.24,.05,.7));lamp(x-1.05,LOW+.7,z,2.4,{fire:1});block(x-1.25,-5.6,z-1.2,z+1.2);add('lacquer',vase([[0,0],[.05,0],[.09,.08],[.075,.18],[.032,.23],[.045,.27]]),mat4(x-.62,.45,z-.7),0x54747c);add('lacquer',vase([[0,0],[.05,0],[.1,.06],[.095,.12],[.07,.15],[.075,.17]]),mat4(x-.62,.45,z+.75),0x6a7c66)}
 prop('rugteal',[[-9.3,LOW,3,0,4.3,.026,3.27]],()=>{soft(-9.4,LOW,3,4.6,.03,3.2,0x33402f,{e:.1});soft(-9.4,LOW+.01,3,4.2,.03,2.8,0x5a6247,{e:.1})});
 for(const z of [2.1,3.9]){prop('armchair',[[-8.55,LOW+.04,z,PI/2+(z<3?-.16:.16),.95,1.1,.88]],()=>{soft(-8.5,LOW+.04,z,.95,.3,.9,0x4d3426,{e:.22});soft(-8.95,LOW+.2,z,.28,.62,.86,0x5a3e2e,{e:.3,rz:.14});for(const s of [-.45,.45])soft(-8.5,LOW+.2,z+s,.84,.26,.17,0x5a3e2e,{e:.3})});block(-9.15,-8,z-.5,z+.5)}
 prop('teatable',[[-13.5,LOW,3,0,1.2,.395,1.05],[-12.3,LOW,3,0,1.2,.395,1.05]],()=>{box('cedar',-12.9,LOW+.36,3,2.4,.07,1.05);for(const a of [-1.05,1.05])for(const b of [-.4,.4])box('cedar',-12.9+a,LOW+.17,3+b,.09,.34,.09)});block(-14.1,-11.7,2.45,3.55);for(let i=0;i<4;i++)inst('booksfull',()=>bookG(true),bookM,mat4(-13.6+rr(-.02,.02),LOW+.42+i*.05,2.9,0,rr(-.3,.3),PI/2,.048,.36-i*.03,.27-i*.015),new THREE.Color(BOOKC[i]).multiplyScalar(1.3));
@@ -847,7 +861,7 @@ for(const s of [-.24,.24])limb('cedar',[-10.6+s,LOW,1.25],[-10.6+s,2.4,.56],.028
 
 /* ───────────── 9 · Garden living room ───────────── */
 engawa(4.95,17.9,-10.2,-8.9);postRow('x',-8.9,[5,7.6,10.2,12.8,15.4,17.8],-.5,3.3);ranma('x',-8.9,4.8,17.9,2.4,3.2);for(const x of [5.5,5.75,17.05,17.3])shoji(x,-8.86+(x%1>.6?.06:0),0,0,.92,2.34);
-box('cedar',14.1,.13,-2.05,5.4,.26,1.05);soft(14.1,.22,-2.05,5.36,.26,1.02,0x8a8064,{e:.12});for(let i=0;i<4;i++)soft(12.1+i*1.33,.4,-1.72,1.28,.48,.3,0x978c6e,{e:.24});for(const [x,c] of [[11.75,0x6f5560],[12.2,0xd8cdb0],[16.3,0x46574a],[15.9,0x8a6b3c]])soft(x,.46,-1.98,.48,.42,.2,c,{rx:.28});block(11.4,16.8,-2.6,-1.5);
+box('cedar',14.1,.13,-2.05,5.4,.26,1.05);for(let i=0;i<4;i++)mattress([11.43+i*1.335,12.755+i*1.335,-2.56,-1.55],.25,.47,0x8a8064,0x5f573f,.44);for(let i=0;i<4;i++)soft(12.1+i*1.33,.4,-1.72,1.28,.48,.3,0x978c6e,{e:.24});for(const [x,c] of [[11.75,0x6f5560],[12.2,0xd8cdb0],[16.3,0x46574a],[15.9,0x8a6b3c]])soft(x,.46,-1.98,.48,.42,.2,c,{rx:.28});block(11.4,16.8,-2.6,-1.5);
 for(let i=0;i<4;i++){const x=11.4+i*1.6;soft(x,0,-7.3,.68,.13,.68,[0x4b5a5c,0x6f5560,0x4d5a48,0x8f7440][i],{e:.3})}soft(6.7,0,-7.4,.68,.13,.68,0x6f5560,{e:.3});soft(8.4,0,-7.4,.68,.13,.68,0x4b5a5c,{e:.3});
 prop('teatable',[[13.55,0,-3.9,0,1.1,.335,.8],[14.65,0,-3.9,0,1.1,.335,.8]],()=>{box('cedar',14.1,.3,-3.9,2.2,.07,.8);for(const a of [-.95,.95])box('cedar',14.1+a,.14,-3.9,.08,.28,.7)});block(13,15.2,-4.3,-3.5);prop('teaset',[[14.1,.335,-3.86,.2]],()=>{add('lacquer',lathe([[0,0],[.07,0],[.13,.07],[.11,.15],[.04,.17],[0,.18]],16),mat4(13.8,.335,-3.9),0x2a2622);for(const x of [14.2,14.5])cyl('lacquer',x,.335,-3.8,.035,.05,.06,{col:0xe5d8bf})});
 tokonoma(6.6,-2.92,2.1,'branch','tanyu',-1);andon(10.8,-2,0,.7,.8);andon(17.35,-2,0,.7,.8);ball(14.1,2.3,-5.2,.32,3.3,.9);ball(7.3,2.4,-5.8,.26,3.3,.7);planter(16.95,-7.6,.7,0xb8442a,'maple',0);
@@ -950,7 +964,7 @@ tag='show:';inFinal(()=>{const [sx,sz,sr]=STAGE,ink=0x383848,coal=0x565668,velve
 
 /* ───────────── Lower level: three galleries of small bedrooms around a round stage ───────────── */
 // a brass lamp with a linen shade: the bulb inside is drawn whether or not the model has loaded
-function tableLamp(x,y,z,k=1,i=0){prop('tablelamp',[[x,y,z,x*3,.42*k,.55*k,.4*k]],()=>{cyl('lacquer',x,y,z,.09*k,.03*k,.3*k,{col:0xc8954a,n:16});cyl('cloth',x,y+.33*k,z,.21*k,.19*k,.2*k,{col:0xb59a78,n:20})});inst('glowcandle',candleG,glow,mat4(x,y+.42*k,z,0,0,0,.36*k,.13*k,.36*k));if(i)lamp(x,y+.45*k,z,i)}
+function tableLamp(x,y,z,k=1,i=0){prop('tablelamp',[[x,y,z,x*3,.42*k,.55*k,.4*k]],()=>{cyl('lacquer',x,y,z,.09*k,.03*k,.3*k,{col:0xc8954a,n:16});cyl('cloth',x,y+.33*k,z,.21*k,.19*k,.2*k,{col:0xb59a78,n:20})});inst('glowshade',candleG,glow,mat4(x,y+.42*k,z,0,0,0,.36*k,.13*k,.36*k));if(i)lamp(x,y+.45*k,z,i)}
 const emberM=new THREE.MeshBasicMaterial({color:new THREE.Color(1.5,.5,.2)});tag='';
 inFinal(()=>{zone='den:';
   const at=(ang,u,v)=>[DC[0]+u*Math.sin(ang)+v*Math.cos(ang),DC[1]-u*Math.cos(ang)+v*Math.sin(ang)],A=k=>PI/2+k*PI/6;
@@ -1007,11 +1021,13 @@ inFinal(()=>{zone='den:';
   // round stage: two steps, a candle-lit edge and a cushioned platform the size of a double bed
   const [cx,cz]=DC,y=DG[0];cyl('carve',cx,y,cz,2.6,2.6,.2,{n:56,col:0xb5a69c});cyl('carve',cx,y+.2,cz,2.15,2.15,.2,{n:56,col:0xb5a69c});cyl('cloth',cx,y+.4,cz,2.02,2.02,.012,{n:56,col:0x5c1a26});
   for(const [R,h] of [[2.61,.17],[2.16,.37]])inst('glowring'+h,()=>{const g=new THREE.TorusGeometry(R,.014,6,80);g.rotateX(PI/2);return g},emberM,mat4(cx,y+h,cz));
-  skip(1);soft(cx,y+.4,cz,1.8,.44,2,0x7e2032,{e:.14});for(const q of [-1,1]){limb('cloth',[cx-.86,y+.815,cz+q*.965],[cx+.86,y+.815,cz+q*.965],.02,.02,0xc79a4a,6);limb('cloth',[cx+q*.865,y+.815,cz-.96],[cx+q*.865,y+.815,cz+.96],.02,.02,0xc79a4a,6)}
-  soft(cx,y+.8,cz+.5,1.76,.07,.5,0xb8893f,{e:.2});for(const [u,v,c,t] of [[-.5,-.68,0xb8893f,.2],[.02,-.72,0x9a3a44,-.1],[.5,-.66,0x5a2f5e,.3]])soft(cx+u,y+.8,cz+v,.5,.2,.42,c,{e:.34,ry:t});
+  skip(1);{const B=[cx-.9,cx+.9,cz-1,cz+1];mattress(B,y+.41,y+.61,0x5e1a26,0xc79a4a,.45);mattress([B[0]+.02,B[1]-.02,B[2]+.02,B[3]-.02],y+.6,y+.8,0xe9dcc6,0xc79a4a,.45);
+    coverlet('cloth',[B[0],B[1],B[2]+.62,B[3]],y+.825,[.24,.24,.03,.24],{col:0x8a2236,puff:.03,q:.3,fold:.025,floor:y+.41,hem:0xc79a4a,hr:.013});
+    coverlet('cloth',[B[0]-.01,B[1]+.01,cz+.3,cz+.78],y+.862,[.27,.27,.03,.03],{col:0xb8893f,R:.05,fold:.025,crease:.02,floor:y+.41,hem:0x6e1f2a,hr:.011})}
+  for(const [u,v,c,t] of [[-.5,-.68,0xb8893f,.2],[.02,-.72,0x9a3a44,-.1],[.5,-.66,0x5a2f5e,.3]])soft(cx+u,y+.8,cz+v,.5,.2,.42,c,{e:.34,ry:t});
   SEATS.push({x:cx,z:cz+.55,y:y+.86,den:1,to:[cx,y+3,cz+7]},{x:cx,z:cz-.35,y:y+.86,den:1,to:[cx,y+3,cz-7]});
   // iron candle wheel overhead
-  for(const [R,h,n] of [[1.75,5.1,16],[1.05,5.75,10]]){add('lacquer',new THREE.TorusGeometry(R,.035,6,56),mat4(cx,y+h,cz,PI/2),0x2a2622);for(let i=0;i<n;i++){const a=i/n*2*PI;inst('glowcandle',candleG,glow,mat4(cx+R*Math.cos(a),y+h+.14,cz+R*Math.sin(a),0,0,0,.07,.2,.07))}
+  for(const [R,h,n] of [[1.75,5.1,16],[1.05,5.75,10]]){add('lacquer',new THREE.TorusGeometry(R,.035,6,56),mat4(cx,y+h,cz,PI/2),0x2a2622);for(let i=0;i<n;i++){const a=i/n*2*PI;inst('glowcandle',candleG,glow,mat4(cx+R*Math.cos(a),y+h+.14,cz+R*Math.sin(a),0,0,0,.07,.2,.07));cyl('lacquer',cx+R*Math.cos(a),y+h+.02,cz+R*Math.sin(a),.03,.065,.025,{n:MOBILE?8:12,col:0x2a2622})}
     for(let i=0;i<4;i++){const a=i*PI/2+.4;limb('lacquer',[cx+R*Math.cos(a),y+h,cz+R*Math.sin(a)],[cx,y+7.6,cz],.01,.01,0x2a2622,4)}}limb('lacquer',[cx,y+7.6,cz],[cx,top,cz],.014,.014,0x2a2622,4);dl(cx,y+4.4,cz,1.6);dl(cx,y+1.6,cz+2.7,.6);
   POUFS.forEach(([x,z],i)=>{const c=ACC[i%5];prop('ottoman',[[x,y,z,Math.atan2(cx-x,cz-z),.84,.44,.66,c[0]]],()=>{soft(x,y,z,.8,.4,.8,c[0],{e:.42});soft(x,y+.36,z,.6,.07,.6,c[1],{e:.4})});SEATS.push({x,z,y:y+.42,den:1,to:[cx,y+1.1,cz]})});
   zone=''});
@@ -1024,7 +1040,7 @@ for(let i=0;i<4;i++){seat(12.1+i*1.33,-2.1,.46,[12.1+i*1.1,1.1,-20]);if(i!==1)se
 seat(12.4,5.3,.46,[15.6,1,2]);seat(13.3,5.3,.46,[15.6,1,2]);seat(13,-.75,.46,[15.6,1,2]);seat(12,1.1,.2,[15,.9,2]);seat(11.9,2.6,.2,[15,.9,2]);seat(14.6,2,.62,[11,1,2.2]);
 for(const x of [-14.5,-13.1])seat(x,-7.65,.02,[x,.8,-20]);seat(-9.05,-8.9,.46,[-2.4,1.4,-7]);seat(4.25,-8.9,.46,[-2.4,1.4,-7]);
 for(const x of [-3.6,-2.4,-1.2])seat(x,-14.5,0,[-2.4,1.7,-5.5]);
-for(const [x,c] of [[-6.98,0x4a5d63],[2.18,0x6b4a3a]])for(let i=0;i<3;i++){const z=HZ0+3.1*(i+.5);soft(x,.005,z,.56,.09,1.5,c,{e:.3});soft(x,.08,z+.55,.44,.16,.34,0xb9a98a,{e:.35});seat(x,z,.1,[-2.4,.7,z*.4-6])}
+for(const [x,c] of [[-6.98,0x4a5d63],[2.18,0x6b4a3a]])for(let i=0;i<3;i++){const z=HZ0+3.1*(i+.5);mattress([x-.29,x+.29,z-.78,z+.78],.003,.095,c,0xb9a98a,.39);soft(x,.08,z+.55,.44,.16,.34,0xb9a98a,{e:.35});seat(x,z,.1,[-2.4,.7,z*.4-6])}
 for(const x of [-15.6,-11.4])seat(x,-12.5,.02,[-13.6,-.2,-21]);seat(9,-10,.02,[7,.3,-20]);
 
 /* ───────────── Garden ───────────── */
@@ -1194,6 +1210,8 @@ function los(x0,z0,x1,z1){const d=Math.hypot(x1-x0,z1-z0),n=Math.ceil(d/.2);for(
   bakeTex.needsUpdate=true}
 
 /* ───────────── Build meshes ───────────── */
+for(const [k,s] of [...insts])if(k.endsWith('glowcandle')){const wax={geo:waxG(),mat:waxM,m:[],c:[]},fl={geo:flameG(),mat:flameM,m:[],c:[]};
+  s.m.forEach((m,i)=>{const e=m.elements,w=Math.hypot(e[0],e[1],e[2]),h=e[5],q=clamp(w*.85,.045,.08);wax.m.push(m.clone().multiply(mat4(0,0,0,0,i*2.4,0)));fl.m.push(mat4(e[12],e[13]+h*.42+.004,e[14],0,i,0,q));wax.c.push(0xffffff);fl.c.push(0xffffff)});insts.set(k,wax);insts.set(k.replace('glowcandle','glowflame'),fl)}
 for(const [k,b] of Object.entries(buckets)){const g=new THREE.BufferGeometry();for(const [n,a,s] of [['position',b.p,3],['normal',b.n,3],['uv',b.u,2],['color',b.c,3]])g.setAttribute(n,new THREE.Float32BufferAttribute(a,s));const dn=k.startsWith('den:'),m=new THREE.Mesh(g,M[k.split(':').pop()]);m.userData.den=dn;m.userData.ph=(k.match(/@(\w+):/)||[])[1];m.castShadow=!dn&&k!=='tatami'&&k!=='gravel';m.receiveShadow=!dn;scene.add(m);delete buckets[k]}
 for(const [k,s] of insts){const m=new THREE.InstancedMesh(s.geo,s.mat,s.m.length);s.m.forEach((q,i)=>{m.setMatrixAt(i,q);m.setColorAt(i,C.set(s.c[i]))});const gl=/glow|embers/.test(k);m.castShadow=!gl&&!/books|scrolls|vine|forest|berry|cage|moss|crystal/.test(k);m.receiveShadow=!gl;m.userData.ph=(k.match(/@(\w+):/)||[])[1];m.userData.set=k;if(k.startsWith('den:')){m.userData.den=true;m.castShadow=false}m.computeBoundingSphere();scene.add(m)}
 
@@ -1305,7 +1323,7 @@ let weather='off';
 const setFog=deep=>{scene.fog.near=deep?400:WX[weather].fog[0];scene.fog.far=deep?900:WX[weather].fog[1]};
 function setTime(n){timeName=n;const x=WX[weather],t={...TIMES[n]};if(weather!=='off'){const dim=(h,k)=>new THREE.Color(h).multiplyScalar(k);t.top=dim(t.top,x.sky).lerp(dim(t.hor,x.sky),weather==='misty'?.7:.35);t.hor=dim(t.hor,x.sky);t.sunC=dim(t.sunC,x.sun);t.far=dim(t.far,x.sky);t.sun*=x.sun;t.hemi*=x.hemi;t.night*=.15}
 sky.top.value.set(t.top);sky.hor.value.set(t.hor);sky.sunC.value.set(t.sunC);sky.night.value=t.night;scene.fog.color.set(t.hor);sun.color.set(t.sunC);sun.intensity=wasDeep?0:t.sun;hemi.color.set(t.sky);hemi.groundColor.set(t.gnd);hemi.intensity=t.hemi;
-  far.value.set(t.far);lampBase=t.lamp;U.lamp.value.set(0xffc490).multiplyScalar(t.lamp*1.75);U.dayIn.value=t.inn;setFog(wasDeep);glow.color.setRGB(1,.6,.27).multiplyScalar(t.glow);fireGlow.color.setRGB(2.6,.5,.06);renderer.toneMappingExposure=t.exp;paper.emissiveIntensity=t.paper;lampK.value=t.lamp;dayK.value=clamp(TIMES[n].hemi/2.05);U.skyK.value=n==='day'?1:n==='dusk'?.42:.07;pool.material.uniforms.uLamp.value=t.lamp;
+  far.value.set(t.far);lampBase=t.lamp;U.lamp.value.set(0xffc490).multiplyScalar(t.lamp*1.75);U.dayIn.value=t.inn;setFog(wasDeep);glow.color.setRGB(1,.6,.27).multiplyScalar(t.glow);waxM.color.setRGB(1,.5,.2).multiplyScalar(t.glow*.3);flameM.color.setRGB(1,.62,.3).multiplyScalar(t.glow*1.15);fireGlow.color.setRGB(2.6,.5,.06);renderer.toneMappingExposure=t.exp;paper.emissiveIntensity=t.paper;lampK.value=t.lamp;dayK.value=clamp(TIMES[n].hemi/2.05);U.skyK.value=n==='day'?1:n==='dusk'?.42:.07;pool.material.uniforms.uLamp.value=t.lamp;
   if(bloom)bloom.strength=n==='day'?.22:.42;for(const k in TIMES)$('t-'+k).setAttribute('aria-pressed',k===n)}
 for(const k in TIMES)$('t-'+k).onclick=()=>setTime(k);
 
