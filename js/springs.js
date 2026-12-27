@@ -1,7 +1,8 @@
 /* Gives the loose bone chains under a figure's pelvis (a tail, a sash, a tassel, soft parts) some weight, and finds the point it stands on.
 
+     import {looseBones, boneName} from './js/retarget.js';
      import {springsFor, groundOf} from './js/springs.js';
-     const springs = springsFor(root);                  // the chains, found by looseBones in retarget.js
+     const springs = springsFor(root, looseBones(root), boneName);   // handed in, so that this file never meets another version of that one
      groundOf(root, springs.loose).y;                   // the lowest point that carries weight: skin held by a loose chain is passed over
      springs.settle(floorY);                            // straight to rest, for a new figure
      springs.step(dt, floorY);                          // every frame; true while anything moves enough to see
@@ -10,7 +11,6 @@
    critically damped spring. That is solved exactly rather than in steps, so it cannot overshoot or blow up at a low frame rate.
    Only the turns of the chain's own bones are written, and nothing here pushes back on the figure. */
 import {Quaternion, Vector3} from 'three';
-import {boneName, looseBones} from './retarget.js';
 
 const DROOP = .35;               // how far gravity turns each segment from its rest direction towards straight down
 const LIMIT = 40 * Math.PI / 180;   // the most a joint bends from rest; only the floor may ask for more
@@ -76,8 +76,7 @@ function skinEnd(root, bone, after, line) {
   return end;
 }
 
-export function springsFor(root, opts) {
-  const {chains, loose} = looseBones(root, opts);
+export function springsFor(root, {chains, loose}, boneName = b => b.name) {
   root.updateWorldMatrix(true, true);
   const list = chains.map(({bones, tip, rest}) => ({clamped: false, bones, joints: bones.map((bone, i) => {
     // the last bone has no joint after it to say where it ends: it goes on as the one before did
