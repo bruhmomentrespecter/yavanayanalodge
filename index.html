@@ -1236,7 +1236,15 @@ const pool=new Reflector(new THREE.PlaneGeometry(8.42,8.6),{textureWidth:512,tex
     gl_FragColor=vec4(c,1.);${OUT}}`}});
 pool.rotation.x=-PI/2;pool.position.set(-2.4,WL,-10.2);scene.add(pool);
 const mirror=pool.onBeforeRender;let mFrame=0;const mSkip=MOBILE?2:1;let mReady=false;
-pool.onBeforeRender=(r,s,c)=>{if(c!==camera)return;if(mReady&&(mFrame++%mSkip))return;mReady=true;mirror.call(pool,r,s,c)};
+/* The reflection draws the whole estate again, and most of the time a wall hides the pool. The graphics card is asked each time whether any
+   of the pool came through; while none does, the reflection waits. The pool is drawn after the solid things, so that the answer is right. */
+pool.renderOrder=.5;const gl2=renderer.getContext(),ask=gl2.createQuery();let asked=false,asking=false,poolSeen=true,poolAt=-9;
+pool.onBeforeRender=(r,s,c)=>{if(c!==camera)return;
+  if(asked&&gl2.getQueryParameter(ask,gl2.QUERY_RESULT_AVAILABLE)){const was=poolSeen;poolSeen=!!gl2.getQueryParameter(ask,gl2.QUERY_RESULT);asked=false;if(poolSeen&&!was)mFrame=0}
+  if(U.time.value-poolAt>.2||U.time.value<poolAt){poolSeen=true;mFrame=0}poolAt=U.time.value;   // back in view after a while: take it as seen
+  if(!mReady||poolSeen&&!(mFrame++%mSkip)){mReady=true;mirror.call(pool,r,s,c)}
+  if(!asked){gl2.beginQuery(gl2.ANY_SAMPLES_PASSED,ask);asking=true}};
+pool.onAfterRender=()=>{if(asking){gl2.endQuery(gl2.ANY_SAMPLES_PASSED);asking=false;asked=true}};
 const sh=(o)=>new THREE.ShaderMaterial({transparent:true,depthWrite:false,...o});
 const pond=new THREE.Mesh(new THREE.CircleGeometry(1,48),new THREE.ShaderMaterial({uniforms:{...sky,uRain:U.rain},vertexShader:'varying vec3 vW;void main(){vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}',
   fragmentShader:`uniform vec3 top,hor,sunC,dir;uniform float uT;varying vec3 vW;${NOISE}${RIP}void main(){vec2 n=rip(vW.xz*.8,uT*.7)+drops(vW.xz,uT);vec3 N=normalize(vec3(n.x*.3,1.,n.y*.3)),v=normalize(cameraPosition-vW),r=reflect(-v,N);float f=pow(1.-max(dot(v,N),0.),3.);
@@ -1540,7 +1548,24 @@ function tick(dt){
 const fromHash=()=>ROOMS.find(r=>'#'+r.id===location.hash);
 addEventListener('hashchange',()=>{const r=fromHash();if(r)go(r)});
 function start(d){setWeather(WX[d?.weather]?d.weather:'off');setTime(TIMES[d?.time]?d.time:'day');if(d&&Number.isFinite(d.x)){Object.assign(me,{x:d.x,z:d.z,yaw:d.yaw,pitch:d.pitch});me.y=floorY(me.x,me.z)}else place(fromHash()||byId('entrance'));
-  resize();renderer.shadowMap.needsUpdate=true;tick(.016);window.ready=true;$('fade').style.opacity=0;setTimeout(()=>{$('msg').textContent='';if(!moved)$('hint').style.opacity=1;setTimeout(dismiss,9000)},400);requestAnimationFrame(frame);busy=true;window.modelsReady=realThings().catch(e=>(console.info(e),[])).then(d=>{busy=false;return d})}
+  resize();renderer.shadowMap.needsUpdate=true;tick(.016);window.ready=true;$('fade').style.opacity=0;setTimeout(()=>{$('msg').textContent='';if(!moved)$('hint').style.opacity=1;setTimeout(dismiss,9000)},400);requestAnimationFrame(frame);busy=true;window.modelsReady=realThings().catch(e=>(console.info(e),[])).then(d=>{try{partOut()}catch(e){console.info('not parted',e)}busy=false;return d})}
+/* All stones, all ferns, all planks are each one object as wide as the estate, so none was ever out of view. Once everything has arrived
+   they are parted into bunches of near neighbours, and those behind you or off to the side are left out. The picture is the same. */
+const PART=12000,NEAR=7;   // no bunch is parted that has fewer triangles, or is smaller in metres
+function bunches(at,n,tris){const out=[],go=l=>{const lo=[1/0,1/0,1/0],hi=[-1/0,-1/0,-1/0];for(const i of l)for(let k=0;k<3;k++){const v=at[i*3+k];if(v<lo[k])lo[k]=v;if(v>hi[k])hi[k]=v}
+    const d=hi.map((v,k)=>v-lo[k]),k=d.indexOf(Math.max(...d));if(l.length*tris<PART||!(d[k]>NEAR)){out.push(l);return}
+    const m=(lo[k]+hi[k])/2;go(l.filter(i=>at[i*3+k]<m));go(l.filter(i=>at[i*3+k]>=m))};go(Uint32Array.from({length:n},(_,i)=>i));return out}
+function partOut(){for(const o of [...scene.children]){if(!o.isMesh||o.isSkinnedMesh||!o.frustumCulled||o.children.length||Array.isArray(o.material)||o.material.transparent||!o.material.isMeshStandardMaterial)continue;
+    const g=o.geometry,A=g.attributes,put=m=>{m.castShadow=o.castShadow;m.receiveShadow=o.receiveShadow;m.visible=o.visible;m.renderOrder=o.renderOrder;m.layers.mask=o.layers.mask;m.userData=o.userData;m.position.copy(o.position);m.quaternion.copy(o.quaternion);m.scale.copy(o.scale);m.updateMatrix();m.matrixAutoUpdate=false;scene.add(m)};
+    if(o.isInstancedMesh){const M=o.instanceMatrix.array,C=o.instanceColor?.array,at=new Float32Array(o.count*3);for(let i=0;i<o.count;i++)for(let k=0;k<3;k++)at[i*3+k]=M[i*16+12+k];
+      const L=bunches(at,o.count,(g.index||A.position).count/3);if(L.length<2)continue;
+      for(const l of L){const m=new THREE.InstancedMesh(g,o.material,l.length);if(C)m.instanceColor=new THREE.InstancedBufferAttribute(new Float32Array(l.length*3),3);
+        l.forEach((i,j)=>{m.instanceMatrix.array.set(M.subarray(i*16,i*16+16),j*16);if(C)m.instanceColor.array.set(C.subarray(i*3,i*3+3),j*3)});m.computeBoundingSphere();m.boundingSphere.radius+=.4;put(m)}   // .4: leaves sway
+      scene.remove(o);o.dispose()}
+    else{if(g.index||g.groups.length||Object.values(A).some(a=>a.isInterleavedBufferAttribute))continue;const P=A.position.array,n=A.position.count/3,at=new Float32Array(n*3);for(let i=0;i<n;i++)for(let k=0;k<3;k++)at[i*3+k]=(P[i*9+k]+P[i*9+3+k]+P[i*9+6+k])/3;
+      const L=bunches(at,n,1);if(L.length<2)continue;
+      for(const l of L){const q=new THREE.BufferGeometry();for(const k in A){const a=A[k],w=a.itemSize*3,v=new a.array.constructor(l.length*w);l.forEach((i,j)=>v.set(a.array.subarray(i*w,i*w+w),j*w));q.setAttribute(k,new THREE.BufferAttribute(v,a.itemSize,a.normalized))}put(new THREE.Mesh(q,o.material))}
+      scene.remove(o);g.dispose()}}}
 /* ───────────── Real models and sky ─────────────
    Found with the CodePawl free 3D assets search; almost everything comes from Poly Haven (polyhaven.com) and is CC0.
    Rugs, daybeds, the round table and the show room's furniture: Amazon Berkeley Objects, Amazon.com, CC BY 4.0. Hanging scrolls: National Museum of Asian Art, Smithsonian, CC0.
