@@ -453,8 +453,9 @@ function holding(root, least = .05) {
 
 /** What hangs from the pelvis and is no part of the body as posed: neither a bone the pose turns, nor on the way to one, nor a lone helper.
     loose: all such bones with everything below them, to be left out when looking for what the figure stands on.
-    chains: those that can swing, [{bones, tip, rest}]: from each topmost bone that holds skin, the longest way down through such bones, if it
-    has three joints or more. Shorter side branches just go along. Bones no skin follows, and anything called skirt, never swing.
+    chains: those that can swing, [{bones, tip, rest, branches}]: from each topmost bone that holds skin, the longest way down through such bones, if it
+    has three joints or more. branches: the short ways down beside it from its first bone, one or two joints that hold skin, as {bones, tip,
+    rest}. Any other side branch just goes along. Bones no skin follows, and anything called skirt, never swing.
     tip is a bone after the last one, if there is any, and rest each bone's turn on its parent. */
 export function looseBones(root, {map} = {}) {
   const rigs = groupsOf(root).map(g => readRig(g, map)), body = new Set(rigs.flatMap(g => [g.found, g.twists, g.pivots].flatMap(o => Object.values(o))));
@@ -471,7 +472,8 @@ export function looseBones(root, {map} = {}) {
     if (skirt(b)) return;
     if (!skin.has(b)) { below(b).forEach(hang); return; }   // only a holder: what it carries is looked at one by one
     const bones = path(b), last = bones.at(-1);
-    if (bones.length > 2) chains.push({bones, tip: below(last)[0] || null, rest: bones.map(b => restTurn(b, rigs))});
+    const part = l => ({bones: l, tip: below(l.at(-1))[0] || null, rest: l.map(b => restTurn(b, rigs))});
+    if (bones.length > 2) chains.push({...part(bones), branches: below(b).filter(c => c !== bones[1]).map(path).filter(l => l.length && l.length < 3).map(part)});
   };
   const search = b => {
     if (seen.has(b)) return;

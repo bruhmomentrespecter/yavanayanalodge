@@ -1488,7 +1488,7 @@ let figure=null;                                   // {root, mixer} of the manne
 const DEBUG=new URLSearchParams(location.search).get('debug')==='1';
 // The files in js/ are asked for by version, because a browser may hold on to an old one for a while after an update, and an old one beside
 // a new one does not work. Raise the number whenever a file in js/ changes.
-const script=n=>import(`./js/${n}.js?v=22`);
+const script=n=>import(`./js/${n}.js?v=26`);
 async function copyText(text){try{await navigator.clipboard.writeText(text);return true}
   catch{const a=document.createElement('textarea');a.value=text;a.readOnly=true;a.style.cssText='position:fixed;top:0;left:0;opacity:0;font-size:16px;-webkit-user-select:text;user-select:text';document.body.append(a);a.focus();a.setSelectionRange(0,text.length);const ok=document.execCommand('copy');a.remove();return ok}}
 /* Tune Pose: sliders that bend the bow's joints more or less, on the figure in the garden living room. Nothing leaves the page. */
