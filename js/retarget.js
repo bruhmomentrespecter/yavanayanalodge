@@ -519,7 +519,7 @@ export function tunePose(pose, {hips = 0, thigh = 0, spread = 0, knee = 0, spine
    at: joint at rest, in metres. turn: how far the bone is turned from rest, as a quaternion in the room.
    The arms are rolled about their own length from what the file has. There the forearm is wrung 146 degrees at the elbow and 156 back at
    the wrist, which cannot be seen on wooden segments but wrings skin shut. Every joint is still in the same place. */
-export const BOW = {
+const RAW_BOW = {
   hips: {at: [0, 0.94, 0], turn: [0.515, 0, 0, 0.8572]},
   leftUpperLeg: {at: [0.092, 0.9, 0], turn: [-0.5817, 0.1005, 0.1073, 0.8]},
   rightUpperLeg: {at: [-0.092, 0.9, 0], turn: [-0.5817, -0.1005, -0.1073, 0.8]},
@@ -543,3 +543,4 @@ export const BOW = {
   spine: {at: [0, 1.05, 0], turn: [0.5948, 0, 0, 0.8039]},
   spine1: {at: [0, 1.16, 0], turn: [0.7071, 0, 0, 0.7071]},
 };
+export const BOW = tunePose(RAW_BOW, {hips: 20, thigh: -52, spread: 0, knee: -52, spine: 0});
