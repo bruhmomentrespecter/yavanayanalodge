@@ -198,7 +198,7 @@ T.gravel=pix((u,v)=>{const x=lerp(GR[0],GR[1],u),z=lerp(GR[3],GR[2],1-v);let d=9
 
 /* ───────────── Baked light: daylight and lantern glow on a top-down grid,
    traced around the walls once at load, then read by every material ───────────── */
-const GX=256,GZ=144,CS=.25,BX=-22,BZ=-18;
+const GX=288,GZ=248,CS=.25,BX=-30,BZ=-44;
 const bakeData=new Uint8Array(GX*GZ*4), bakeTex=new THREE.DataTexture(bakeData,GX,GZ);
 bakeTex.minFilter=bakeTex.magFilter=THREE.LinearFilter;
 const U={bake:{value:bakeTex},lamp:{value:new THREE.Color()},dayIn:{value:1},time:{value:0},skyK:{value:1},showA:{value:new THREE.Color()},showB:{value:new THREE.Color()},wet:{value:0},rain:{value:0}};
@@ -230,7 +230,7 @@ function lit(m,lo={}){const {leaf=false,sway=false,wet=false,moss=false,env=fals
         vec4 bk=texture2D(uBake,(vWP.xz+wn.xz*.34-vec2(${BX}.,${BZ}.))/vec2(${GX*CS}.,${GZ*CS}.));
         float roofY=bk.a*10.,inn=bk.b*(1.-smoothstep(roofY,roofY+.25,vWP.y));
         float up=clamp(vWP.y/max(roofY,.1),0.,1.);
-        irradiance*=mix(1.,(.13+bk.r*(1.-.4*up))*uDayIn,inn);
+        irradiance*=mix(mix(bk.r,1.,max(bk.b,smoothstep(3.5,6.5,vWP.y))),(.13+bk.r*(1.-.4*up))*uDayIn,inn);
 vec3 sp=vWP+wn*.12;float sr=step(.2,sp.x)*step(sp.x,7.3)*step(0.,sp.z)*step(sp.z,8.5)*step(-.2,sp.y)*step(sp.y,3.1);   // inside the show room
         irradiance*=1.-.75*sr;irradiance+=mix(uLampC,mix(uShowA,uShowB,smoothstep(-.8,.8,sin(sp.x*.75+sp.z*.45-.6))),sr)*bk.g*4.*(1.+sr*(1.6*exp(-max(sp.y,0.)*2.6)+1.1*exp(-max(3.-sp.y,0.)*3.)+1.3*exp(-abs(length(sp.xz-vec2(3.75,6.1))-1.45)*1.8)*exp(-max(sp.y,0.)*3.)))*(.8+.2*wn.y)*(1.-smoothstep(4.,9.,vWP.y));
         if(vWP.z<-33.&&abs(vWP.x-(${SHR[0].toFixed(2)}))<3.){vec3 cd=vec3(${[SHR[0],SHR[2]+1.25,SHR[1]+.42].map(v=>v.toFixed(2))})-vWP;float c2=dot(cd,cd);irradiance+=uLampC*(.25+.75*max(dot(wn,normalize(cd)),0.))*1.3/(.45+c2)*(1.-smoothstep(4.,9.,c2));}   // candles in the shrine
@@ -441,6 +441,7 @@ const floors=[                                     // x0,x1,z0,z1,y  (first matc
   [-10.2,5.4,-17,-14.3,-.28],
 ];
 const EX=41;                                        // east boundary wall of the grounds
+const CANOPY=[];                                    // crowns that shade the ground: x, z, radius
 const GAZ=[32.5,-15,2.35,-.02];                    // woodland gazebo: x, z, radius, floor height
 const PATHS=[[[16.6,-11.6],[21.4,-10.6],[25.6,-13.4],[28.9,-15]],[[25.6,-13.4],[27.4,-4],[26.4,7.4]]];   // stepping stones through the wood
 const BR=[-3.7,-1.5,-32.2,-21.8];                  // bridge
@@ -629,8 +630,8 @@ function cairn(x,z,s=1,y=floorY(x,z)){let h=y-.05;for(let i=0;i<6;i++){const q=(
 
 const potG=()=>lathe([[0,0],[.3,0],[.34,.05],[.46,.28],[.5,.5],[.47,.62],[.52,.66],[.52,.72],[.45,.72],[.43,.6],[0,.6]],22);
 const potM=lit(new THREE.MeshStandardMaterial({color:0xffffff,roughness:.35}));
-function planter(x,z,s,col,kind='maple',y=floorY(x,z)){inst('pot',potG,potM,mat4(x,y,z,0,0,0,s),[0x565a54,0x484c46,0x63655d][Math.floor(rnd()*3)]);const t=y+.6*s;add('ground',new THREE.SphereGeometry(.44*s,12,6,0,6.3,0,1.2),mat4(x,t-.18*s,z,0,0,0,1,.55,1));
-  if(kind==='pine'){for(let i=0;i<4;i++)fern(x+rr(-.12,.12)*s,z+rr(-.12,.12)*s,s*rr(.6,.85),0x47752f,t-.05)}else holly(x,z,s*.85,t-.05);block(x-.42*s,x+.42*s,z-.42*s,z+.42*s)}
+function planter(x,z,s,col,kind='maple',y=floorY(x,z)){const k=s/.56;prop(kind==='pine'?'plantB':'plantA',[[x,y,z,x*2.3+z,k,k,k]],()=>{inst('pot',potG,potM,mat4(x,y,z,0,0,0,s),[0x565a54,0x484c46,0x63655d][Math.floor(rnd()*3)]);const t=y+.6*s;add('ground',new THREE.SphereGeometry(.44*s,12,6,0,6.3,0,1.2),mat4(x,t-.18*s,z,0,0,0,1,.55,1));
+  if(kind==='pine'){for(let i=0;i<4;i++)fern(x+rr(-.12,.12)*s,z+rr(-.12,.12)*s,s*rr(.6,.85),0x47752f,t-.05)}else holly(x,z,s*.85,t-.05)});block(x-.42*s,x+.42*s,z-.42*s,z+.42*s)}
 const mergeG=list=>{const P=[],Nn=[],Uu=[];for(const [g0,x,y,z,ry=0] of list){const g=g0.index?g0.toNonIndexed():g0;g.rotateY(ry);g.translate(x,y,z);P.push(...g.attributes.position.array);Nn.push(...g.attributes.normal.array);Uu.push(...g.attributes.uv.array)}
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(Nn,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(Uu,2));return g};
 const ironM=lit(new THREE.MeshStandardMaterial({color:0x4a443d,roughness:.5,flatShading:true})),stoneM=lit(new THREE.MeshStandardMaterial({map:T.rock,color:new THREE.Color(1.7,1.68,1.58),roughness:.9}));
@@ -921,7 +922,7 @@ tag='show:';inFinal(()=>{const [sx,sz,sr]=STAGE,ink=0x383848,coal=0x565668,velve
     block(x-.42,x+.42,z-.4,z+.4);seat(x,z,.44,[sx,1.35,sz])}
   const glassM=lit(new THREE.MeshStandardMaterial({color:0xffffff,roughness:.12,metalness:.25})),
     BOTTLES=[[[0,0],[.036,0],[.038,.01],[.038,.17],[.03,.2],[.014,.225],[.013,.285],[.016,.287],[.016,.3],[0,.3]],[[0,0],[.044,0],[.046,.01],[.046,.12],[.04,.145],[.015,.17],[.014,.215],[.021,.218],[.021,.25],[0,.25]],[[0,0],[.03,0],[.05,.03],[.052,.07],[.036,.12],[.014,.16],[.013,.23],[.02,.24],[.012,.27],[0,.275]]],
-    bottle=(i,x,y,z,k,col)=>inst('bottle'+i%3,()=>lathe(BOTTLES[i%3],16),glassM,mat4(x,y,z,0,0,0,1,k,1),col),
+    bottle=(i,x,y,z,k,col)=>prop('bottles',[[x,y,z,PI/2+(H(i,z*9)-.5)*.5,1,Math.min(1,k),1]],()=>inst('bottle'+i%3,()=>lathe(BOTTLES[i%3],16),glassM,mat4(x,y,z,0,0,0,1,k,1),col)),
     coupe=(x,y,z)=>inst('coupe',()=>lathe([[0,0],[.034,0],[.034,.004],[.005,.009],[.004,.085],[.02,.095],[.045,.12],[.048,.145],[.044,.143],[.04,.12],[0,.108]],20),glassM,mat4(x,y,z),0xe0d8f0),
     tumbler=(x,y,z,col=0xe0d8f0)=>inst('tumbler',()=>lathe([[0,0],[.034,0],[.04,.09],[.037,.09],[.032,.05],[0,.05]],18),glassM,mat4(x,y,z),col);
   for(const [x,z] of [[2.05,3.05],[5.5,3.05]]){prop('traytable',[[x,.02,z,x,.48,.5,.48]],()=>{cyl('lacquer',x,.02,z,.2,.05,.46,{col:ink,n:20});cyl('lacquer',x,.48,z,.24,.24,.03,{col:0x0b0b12,n:32})});coupe(x-.08,.505,z+.03);coupe(x+.07,.505,z-.07);block(x-.25,x+.25,z-.25,z+.25)}
@@ -1115,34 +1116,49 @@ const SHR=[-2.6,-36.1], GRK=[9.4,-37.2];
   cap(-29.6,EX+.1,-43.2,-42.9);cap(-29.7,-29.4,-43,11.6);cap(EX-.1,EX+.2,-43,6.6);cap(EX-.1,EX+.2,10.6,12);
   for(const z of [6.9,10.3]){box('cedar',EX,1.3,z,.36,4,.36);block(EX-.2,EX+.2,z-.2,z+.2)}box('cedar',EX,3.1,8.6,.4,.36,4.6);roof([EX-1.5,EX+1.5,5.6,11.6],[EX-.1,EX+.1,7,10.2],3.3,4.4,.25);for(const z of [7.75,9.45])box('cedar',EX,1.1,z,.12,3.1,1.66);block(EX-.2,EX+.2,6.8,10.4);
   for(const [x0,x1] of [[13.6,EX-.1],[-29.4,-18.4]]){const n=Math.round((x1-x0)/1.5);for(let i=0;i<=n;i++)box('cedar',lerp(x0,x1,i/n),0,11.2,.12,1.3,.12);for(const y of [.1,.5])box('cedar',(x0+x1)/2,y,11.2,x1-x0,.08,.08);block(x0,x1,11.12,11.28)}
-  const culm=()=>{const g=new THREE.CylinderGeometry(.045,.06,8,7,12),P=g.attributes.position;for(let i=0;i<P.count;i++){const h=P.getY(i),k=1.5-(h+4)*.11;P.setX(i,P.getX(i)*k+Math.sin(h*.9)*.13);P.setZ(i,P.getZ(i)*k+Math.cos(h*.7)*.1)}g.computeVertexNormals();return g},cm=lit(new THREE.MeshStandardMaterial({color:0xffffff,roughness:.5}));
-  const N=MOBILE?40:74;for(let i=0;i<N;i++){const w=i%3,x=w===0?rr(-28.8,-24.5):w===1?rr(EX-3.5,EX-.6):rr(-26,EX-3),z=w===2?rr(-42.4,-40.2):rr(-40,-17),y=floorY(x,z),h=rr(.75,1.15);inst('culm',culm,cm,mat4(x,y+4*h,z,rr(-.05,.05),rr(0,6),rr(-.05,.05),1,h,1),new THREE.Color().setHSL(rr(.1,.2),.1,rr(.26,.42)));for(let k=0;k<3;k++)tuft(x+rr(-.7,.7),y+(4.6+k*1.5)*h,z+rr(-.7,.7),1.5,.95,1.5,0x5c7336)}}
+  // bamboo: a jointed cane, each joint swollen, with a pale ring of bloom under it and a dark line in it
+  const culm=()=>{const n=MOBILE?5:7,J=14,p=[],c=[];for(let j=0;j<J;j++){const y=j/J,L=1/J,w=1-.62*y;for(const [q,r,g] of [[0,1,.82],[.8,.98,1],[.93,1.02,1.75],[.975,1.2,.45]]){p.push([.052*w*r,(y+q*L)*8-4]);c.push(g)}}p.push([.016,4]);c.push(1);
+    const g=lathe(p,n),P=g.attributes.position,C=[];for(let i=0;i<P.count;i++){const h=P.getY(i),v=c[p.reduce((b,q,k)=>Math.abs(q[1]-h)<Math.abs(p[b][1]-h)?k:b,0)];C.push(v,v,v*.92);P.setX(i,P.getX(i)+Math.sin(h*.5)*.13);P.setZ(i,P.getZ(i)+Math.cos(h*.4)*.1)}g.computeVertexNormals();g.setAttribute('color',new THREE.Float32BufferAttribute(C,3));return g},cm=lit(new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:.42}));
+  const N=MOBILE?40:74;for(let i=0;i<N;i++){const w=i%3,x=w===0?rr(-28.8,-24.5):w===1?rr(EX-3.5,EX-.6):rr(-26,EX-3),z=w===2?rr(-42.4,-40.2):rr(-40,-17),y=floorY(x,z),h=rr(.75,1.15);inst('culm',culm,cm,mat4(x,y+4*h,z,rr(-.05,.05),rr(0,6),rr(-.05,.05),1,h,1),new THREE.Color().setHSL(rr(.17,.25),rr(.3,.45),rr(.13,.22)));for(let k=0;k<3;k++)tuft(x+rr(-.7,.7),y+(4.6+k*1.5)*h,z+rr(-.7,.7),1.5,.95,1.5,0x5c7336)}}
 { // the wood inside the walls: pines and oaks close together, deep moss under them, and a gazebo where the paths meet
   const seed1=seed;let n0=0;const h=()=>H(++n0,77.7),R=(a,b)=>a+(b-a)*h();
   const white=g=>{g.setAttribute('color',new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count*3).fill(1),3));return g};
   // a Scots pine, nine metres: bare, slightly bent trunk, whorls of drooping boughs, sprigs lying along each bough
-  const pineTree=(v,far)=>{const bend=y=>[.16*Math.sin(y*.55+v*2),.14*Math.sin(y*.4+v)],wood=[],P=[],N=[],U=[],o=new THREE.Object3D(),top=9,S=9;
+  const pineTree=(v,far,tall)=>{const bend=y=>[.16*Math.sin(y*.55+v*2),.14*Math.sin(y*.4+v)],wood=[],P=[],N=[],U=[],o=new THREE.Object3D(),top=tall?12.5:9,low=tall?5.4:2.5,S=9;
     const tube=(a,b,r0,r1,n)=>{const A=new THREE.Vector3(...a),B=new THREE.Vector3(...b),d=B.clone().sub(A),g=new THREE.CylinderGeometry(r1,r0,d.length(),n,1,true),uv=g.attributes.uv;for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*Math.max(1,Math.round(r0*7)),uv.getY(i)*d.length()*.8);
       g.applyMatrix4(new THREE.Matrix4().compose(A.add(B).multiplyScalar(.5),new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize()),new THREE.Vector3(1,1,1)));wood.push([g,0,0,0])};
     for(let i=0;i<S;i+=far?3:1){const j=far?3:1,y0=i/S*top,y1=(i+j)/S*top,a=bend(y0),b=bend(y1);tube([a[0],y0,a[1]],[b[0],y1,b[1]],.2*(1-y0/top)+.025+(i?0:.07),.2*(1-y1/top)+.025,far?4:MOBILE?6:9)}
-    const W=far?9:MOBILE?11:15;for(let w=0;w<W;w++){const t=w/(W-1),y=2.5+t*(top-2.6),m=w%2?4:5,b=bend(y);for(let k=0;k<m;k++){const a=k/m*6.283+w*1.9+H(w,k+v*9)*.8,L=(2.35*Math.pow(1-t,.75)+.35)*(.75+.45*H(k,w+v)),up=.28*t-.05,dir=[Math.cos(a),Math.sin(a)],at=q=>[b[0]+dir[0]*L*q,y+L*(up*q-.2*q*q),b[1]+dir[1]*L*q];
+    const W=far?9:MOBILE?11:15;for(let w=0;w<W;w++){const t=w/(W-1),y=low+t*(top-low-.1),m=w%2?4:5,b=bend(y);for(let k=0;k<m;k++){const a=k/m*6.283+w*1.9+H(w,k+v*9)*.8,L=((tall?2.9:2.35)*Math.pow(1-t,.75)+.35)*(.75+.45*H(k,w+v)),up=.28*t-.05,dir=[Math.cos(a),Math.sin(a)],at=q=>[b[0]+dir[0]*L*q,y+L*(up*q-.2*q*q),b[1]+dir[1]*L*q];
         if(!far&&(!MOBILE||w<6)){tube([b[0],y,b[1]],at(.55),.045*(1-t)+.012,.02,4);tube(at(.55),at(1),.02,.006,3)}
         const c=far?2:L>1.5?4:L>.8?3:2;for(let i=0;i<c;i++){const q=(i+1)/c,p=at(q-.08),s=(far?1.4:1)*(.72+.5*H(i+k,w*3+v))*(.72+.4*(1-t));o.position.set(p[0]+(H(i,w+k)-.5)*.3,p[1]+.05,p[2]+(H(k,w+i)-.5)*.3);o.rotation.set(-PI/2+(H(w,i+k*3)-.5)*1.1,(H(i,k+w)-.5)*.8,a+H(k,i)*2,'YXZ');o.scale.setScalar(s*1.15);o.updateMatrix();
           const nn=new THREE.Vector3(dir[0]*q,.75,dir[1]*q).normalize();for(const [X,Y] of [[-1,-1],[1,-1],[1,1],[-1,-1],[1,1],[-1,1]]){V.set(X/2,Y/2,0).applyMatrix4(o.matrix);P.push(V.x,V.y,V.z);N.push(nn.x,nn.y,nn.z);U.push(X/2+.5,Y/2+.5)}}}}
     const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(N,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(U,2));return [white(mergeG(wood)),g]};
-  const kinds={},pineOf=(v,far)=>kinds[v+(far?3:0)]??=pineTree(v,far),GREEN=[0x3a5a34,0x466a38,0x33523a,0x4c6a3c];
-  const pineAt=(x,z,s,far)=>{const v=Math.floor(h()*3),a=h()*6.283,y=(far?terrain(x,z):floorY(x,z))-.12,m=()=>mat4(x,y,z,R(-.03,.03),a,R(-.03,.03),s,s*R(.92,1.12),s),k=far?'forest':'';const M0=m();inst(k+'pineT'+v,()=>pineOf(v,far)[0],M.bark,M0.clone(),[0x8f8980,0x827f78,0x97897a][v]);inst(k+'pineL'+v,()=>pineOf(v,far)[1],pine,M0,new THREE.Color(GREEN[Math.floor(h()*4)]).offsetHSL(0,0,R(-.03,.03)))};
+  const kinds={},pineOf=(v,far,tall)=>kinds[v+(far?3:tall?6:0)]??=pineTree(v,far,tall),GREEN=[0x3a5a34,0x466a38,0x33523a,0x4c6a3c];
+  const pineAt=(x,z,s,far,tall)=>{const v=Math.floor(h()*3),a=h()*6.283,y=(far?terrain(x,z):floorY(x,z))-.12,m=()=>mat4(x,y,z,R(-.03,.03),a,R(-.03,.03),s,s*R(.92,1.12),s),k=far?'forest':tall?'high':'';if(tall)CANOPY.push([x,z,2.9*s]);const M0=m();inst(k+'pineT'+v,()=>pineOf(v,far,tall)[0],M.bark,M0.clone(),new THREE.Color([0x8f8980,0x827f78,0x97897a][v]).multiplyScalar(tall?2:1));inst(k+'pineL'+v,()=>pineOf(v,far,tall)[1],pine,M0,new THREE.Color(GREEN[Math.floor(h()*4)]).offsetHSL(0,0,R(-.03,.03)))};
   // moss: low lumpy cushions, laid in drifts
   const mossG=()=>{const g=new THREE.SphereGeometry(1,MOBILE?8:11,MOBILE?3:4,0,2*PI,0,PI/2),P=g.attributes.position;for(let i=0;i<P.count;i++){const n=.5+.95*noise(P.getX(i)*2.4+9,P.getZ(i)*2.4+4);P.setXYZ(i,P.getX(i)*n,P.getY(i)*(.75+.5*noise(P.getX(i)*3+2,P.getZ(i)*3+8)),P.getZ(i)*n)}g.computeVertexNormals();return white(g)},MOSS=[[1.25,1.7,.5],[1.05,1.55,.48],[1.6,1.9,.62],[.9,1.4,.5]].map(c=>new THREE.Color(...c));
   const moss=(x,y,z,a,b,c=a)=>inst('moss',mossG,M.ground,mat4(x,y,z,0,h()*6.283,0,a,b,c),MOSS[Math.floor(h()*4)]);
   const drift=(x,z,r,n,q0=.16,q1=.42)=>{for(let i=0;i<n;i++){const a=h()*6.283,d=r*Math.sqrt(h()),q=R(q0,q1)*(1-.45*d/r),X=x+Math.cos(a)*d,Z=z+Math.sin(a)*d;moss(X,floorY(X,Z)-.035,Z,q,q*R(.4,.62),q*R(.75,1.1))}};
+  // how near the bounds: 0 from fourteen metres inside them, 1 at the wall. The wood closes in with it
+  const edge=(x,z)=>clamp(1-Math.min(x+28.4,EX-1.2-x,z+42)/14);
+  // a tall oak drawn up by its neighbours: a slim bare stem forking high up, under a wide flat crown that meets the next one
+  const highOak=v=>{const wood=[],P=[],N=[],U=[],o=new THREE.Object3D(),e=i=>H(i,v*7+3),tube=(a,b,r0,r1,n)=>{const A=new THREE.Vector3(...a),B=new THREE.Vector3(...b),d=B.clone().sub(A),l=d.length();A.addScaledVector(d,-.06/l);B.addScaledVector(d,.06/l);d.multiplyScalar(1+.12/l);const g=new THREE.CylinderGeometry(r1,r0,d.length(),n,1,true),uv=g.attributes.uv;for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*Math.max(1,Math.round(r0*7)),uv.getY(i)*d.length()*.8);
+      g.applyMatrix4(new THREE.Matrix4().compose(A.add(B).multiplyScalar(.5),new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize()),new THREE.Vector3(1,1,1)));wood.push([g,0,0,0])};
+    const n=MOBILE?6:9,B=[[0,0,0],[.12*e(1),1.7,.14*e(2)],[.35*e(3)-.1,3.6,.3*e(4)-.15],[.5*e(5)-.2,5.3,.5*e(6)-.25]],rad=[.27,.17,.145,.12];for(let i=0;i<3;i++)tube(B[i],B[i+1],rad[i],rad[i+1],n);
+    for(let i=0;i<4;i++){const a=i*1.57+e(7);tube([Math.cos(a)*.4,-.05,Math.sin(a)*.4],[0,.5,0],.05,.14,5)}
+    for(let i=0;i<6;i++){const a=i*1.05+e(i+10)*.6,f=B[3],l=1.1+.8*e(i+20),m=[f[0]+Math.cos(a)*l,f[1]+.7+.7*e(i+30),f[2]+Math.sin(a)*l],k=[m[0]+Math.cos(a+.3)*l,m[1]+.5+.6*e(i+40),m[2]+Math.sin(a+.3)*l];tube([f[0],f[1]-.5*e(i+50),f[2]],m,.085,.055,5);tube(m,k,.055,.02,4)}
+    const c=MOBILE?120:210;for(let i=0;i<c;i++){const a=i*2.39996,q=Math.sqrt((i+.5)/c),d=3.5*q*(.85+.3*e(i+60)),x=Math.cos(a)*d,z=Math.sin(a)*d,y=6.1+2.5*(1-q*q)*(.55+.45*e(i+300))-(i%3?0:.9*(1-.5*q));
+      o.position.set(B[3][0]+x,y+.35*(e(i+600)-.5),B[3][2]+z);o.rotation.set(-PI/2+(e(i+900)-.5)*1.5,e(i+1200)*6.28,(e(i+1500)-.5)*1.2,'YXZ');o.scale.setScalar(.95+.5*e(i+1800));o.updateMatrix();
+      const nn=new THREE.Vector3(x*.16,.9,z*.16).normalize();for(const [X,Y] of [[-1,-1],[1,-1],[1,1],[-1,-1],[1,1],[-1,1]]){V.set(X/2,Y/2,0).applyMatrix4(o.matrix);P.push(V.x,V.y,V.z);N.push(nn.x,nn.y,nn.z);U.push(X/2+.5,Y/2+.5)}}
+    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(N,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(U,2));return [white(mergeG(wood)),g]},highs=[];
+  const highAt=(x,z,s,out)=>{const v=Math.floor(h()*3),y=(out?terrain(x,z):floorY(x,z))-.12,M0=mat4(x,y,z,R(-.04,.04),h()*6.283,R(-.04,.04),s,s*R(.92,1.15),s),k=out?'forest':'';highs[v]??=highOak(v);inst(k+'highOT'+v,()=>highs[v][0],M.bark,M0.clone(),new THREE.Color([0x7d8060,0x6f7a4e,0x857d68][v]).multiplyScalar(2.6));inst(k+'highOL'+v,()=>highs[v][1],maple,M0,new THREE.Color(OAK[Math.floor(h()*5)]).offsetHSL(0,0,R(-.03,.03)));CANOPY.push([x,z,3.6*s])};
   // where a tree may stand
   const taken=[[-8,-19.6],[6.6,-19.4],[-20.6,-15.8],[9.5,-14.4],[13.6,-28.5],[-9.4,-31.5],[19.8,-13.2],[4.8,-36.8],[-23,-30.5],[-20.8,-21.5],[10.6,-22],[-14.6,-28.6],[17.6,-20.6],[-6,-37.6],[22,-30],[21.6,2],[20.9,3.6],[19,4.6],[19.8,-6],[14.2,-14.6],[11.6,-17.4],[-20.6,-26.4],[6.5,-26.6],[9.4,-37.2],[17.4,6.4],...ROCKS];
   const toLine=(x,z,l)=>{let d=99;for(let i=0;i+1<l.length;i++){const [a,b]=l[i],[c,e]=l[i+1],t=clamp(((x-a)*(c-a)+(z-b)*(e-b))/((c-a)**2+(e-b)**2));d=Math.min(d,Math.hypot(x-a-t*(c-a),z-b-t*(e-b)))}return d};
   const clear=(x,z,g=1.5)=>!(x<19.4&&z>-17.4)&&x>-28.4&&x<EX-1.2&&z>-42&&z<9.8&&!(z>6.4&&z<10.8)&&Math.hypot(x-GAZ[0],z-GAZ[1])>GAZ[2]+(g>1.4?2.9:g)&&!(g>1.4&&Math.abs(x+2.2)<11&&z>-35)&&!(x>GR[0]-1.4&&x<GR[1]+1.4&&z>GR[2]-1.4)&&Math.hypot((x+2.6)/9.6,(z+27)/6.6)>1&&Math.abs(x+2.6)>2.2&&PATHS.every(l=>toLine(x,z,l)>g*.9);
   const trees=[];for(let i=0;i<1400&&trees.length<(MOBILE?56:64);i++){const x=R(-28,EX-1.5),z=R(-41.6,6),east=x>19;if(!clear(x,z)||!east&&h()<.45)continue;if(taken.some(q=>Math.hypot(x-q[0],z-q[1])<2.3)||trees.some(q=>Math.hypot(x-q[0],z-q[1])<(east?2.75:3.1)))continue;trees.push([x,z])}
   const OAK=[0x5d7034,0x4f662f,0x6a7438,0x4a602e,0x666f35];
-  trees.forEach(([x,z],i)=>{if(i%3===1){const s=R(1.05,1.55),wide=i%2,k=s*(wide?.98:.84),c=OAK[i%5];prop(wide?'oak2':'oak1',[[x,floorY(x,z)-.12,z,h()*6.283,k,k*R(1,1.18),k,c]],()=>limb('bark',[x,floorY(x,z)-.1,z],[x,floorY(x,z)+2.6*s,z],.24*s,.1*s,0x7d8060,7))}else pineAt(x,z,R(.78,1.2));block(x-.24,x+.24,z-.24,z+.24);
+  trees.forEach(([x,z],i)=>{if(i%3===1){const s=R(1.05,1.55),wide=i%2,k=s*(wide?.98:.84),c=OAK[i%5];prop(wide?'oak2':'oak1',[[x,floorY(x,z)-.12,z,h()*6.283,k,k*R(1,1.18),k,c]],()=>limb('bark',[x,floorY(x,z)-.1,z],[x,floorY(x,z)+2.6*s,z],.24*s,.1*s,0x7d8060,7))}else pineAt(x,z,R(.78,1.2),false,edge(x,z)>.25);block(x-.24,x+.24,z-.24,z+.24);
     drift(x,z,.55,MOBILE?4:6,.2,.4);drift(x+R(-.9,.9),z+R(-.9,.9),1.1,MOBILE?3:8);
     for(let k=0;k<(MOBILE?1:3);k++){const a=h()*6.283,d=R(.6,1.7),X=x+Math.cos(a)*d,Z=z+Math.sin(a)*d;if(clear(X,Z,.8))inst('fern',fernG,frondM,mat4(X,floorY(X,Z)-.04,Z,0,h()*6.3,0,R(.7,1.3)),k%3?0x4d7a34:0x5f7a38)}});
   for(let i=0;i<(MOBILE?120:260);i++){const x=R(-28,EX-1.5),z=R(-42,9);if(clear(x,z,1))drift(x,z,R(.4,1.1),MOBILE?6:11,.18,.5)}
@@ -1185,6 +1201,12 @@ const SHR=[-2.6,-36.1], GRK=[9.4,-37.2];
   { const g=()=>tuftG(MOBILE?34:58,1)(),tr=()=>new THREE.CylinderGeometry(.13,.24,1,6).translate(0,.5,0),bm=lit(new THREE.MeshStandardMaterial({color:0x6d6f58,roughness:1}));
     for(let i=0,n=0;i<900&&n<(MOBILE?45:85);i++){const x=R(-46,EX+16),z=R(-60,9);if(x>-32.5&&x<EX+2.8&&z>-46)continue;n++;const s=R(1.5,2.5),y=terrain(x,z)-.5,c=new THREE.Color().setHSL(R(.2,.3),R(.24,.36),R(.13,.22));
       inst('forestT',tr,bm,mat4(x,y,z,R(-.1,.1),0,R(-.1,.1),s,2.2*s,s));inst('forest',g,maple,mat4(x,y+2.3*s,z,0,h()*6,0,1.75*s,1.05*s,1.75*s),c);inst('forest',g,maple,mat4(x+R(-.6,.6)*s,y+3.2*s,z+R(-.6,.6)*s,0,h()*6,0,1.15*s,.75*s,1.15*s),c)}}
+  // the canopy: tall trees between the others, a few at first and shoulder to shoulder along the wall, then on behind it
+  {const all=[...trees];for(let i=0,n=0;i<6000&&n<(MOBILE?84:120);i++){const x=R(-28,EX-1.5),z=R(-41.6,6),e=edge(x,z);if(h()>.06+.94*e*e||!clear(x,z,lerp(1.5,1.15,e)))continue;const g=lerp(3.1,1.75,e);
+      if(taken.some(q=>Math.hypot(x-q[0],z-q[1])<2)||all.some(q=>Math.hypot(x-q[0],z-q[1])<g))continue;all.push([x,z]);n++;if(h()<.68)highAt(x,z,R(.85,1.2));else pineAt(x,z,R(.85,1.1),false,true);block(x-.2,x+.2,z-.2,z+.2);drift(x,z,.6,MOBILE?2:5,.18,.4)}
+    for(let i=0,n=0;i<1500&&n<(MOBILE?60:100);i++){const x=R(-39,EX+9),z=R(-52,7);if(x>-31.2&&x<EX+1.6&&z>-44.8)continue;if(all.some(q=>Math.hypot(x-q[0],z-q[1])<2.1))continue;all.push([x,z]);n++;highAt(x,z,R(1.05,1.5),true)}
+    // ferns thicken in the shade
+    for(let i=0,n=0;i<2500&&n<(MOBILE?120:300);i++){const x=R(-28.2,EX-1.4),z=R(-41.9,6);if(h()>Math.pow(edge(x,z),1.3)||!clear(x,z,.9))continue;n++;inst('fern',fernG,frondM,mat4(x,floorY(x,z)-.04,z,0,h()*6.3,0,R(.6,1.3)),[0x4d7a34,0x5f7a38,0x3f6b30,0x6d6236][Math.floor(h()*3.4)])}}
   seed=seed1}
 { // Atlantic oakwood beyond the wall
   const g=()=>tuftG(MOBILE?34:58,1)(),tr=()=>new THREE.CylinderGeometry(.13,.24,1,6).translate(0,.5,0),bm=lit(new THREE.MeshStandardMaterial({color:0x6d6f58,roughness:1}));
@@ -1207,6 +1229,9 @@ function los(x0,z0,x1,z1){const d=Math.hypot(x1-x0,z1-z0),n=Math.ceil(d/.2);for(
     for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){const x=BX+(i+.5)*CS,z=BZ+(j+.5)*CS,d=Math.hypot(x-l.x,z-l.z);if(d>R||solidG[j*GX+i]||!los(l.x,l.z,x,z))continue;lm[j*GX+i]+=l.i*.62/(1+d*d*.5)*(1-d/R)}}
   for(let j=0;j<GZ;j++)for(let i=0;i<GX;i++){const k=j*GX+i;let d=day[k],l=lm[k];if(solidG[k]){let n=0;d=l=0;for(let b=-1;b<2;b++)for(let a=-1;a<2;a++){const q=(j+b)*GX+i+a;if(i+a<0||j+b<0||i+a>=GX||j+b>=GZ||solidG[q])continue;d+=day[q];l+=lm[q];n++}if(n){d/=n;l/=n}}
     bakeData[k*4]=d*255;bakeData[k*4+1]=Math.min(255,l/4*255);bakeData[k*4+2]=ceilG[k]?255:0;bakeData[k*4+3]=(ceilG[k]||4)*25.5}
+  // under the open sky the first channel holds the shade of the crowns
+  {const shade=new Float32Array(GX*GZ);for(const [x,z,r] of CANOPY){for(let j=Math.max(0,Math.floor((z-r-BZ)/CS));j<=Math.min(GZ-1,(z+r-BZ)/CS);j++)for(let i=Math.max(0,Math.floor((x-r-BX)/CS));i<=Math.min(GX-1,(x+r-BX)/CS);i++){const d=Math.hypot(BX+(i+.5)*CS-x,BZ+(j+.5)*CS-z)/r;if(d<1)shade[j*GX+i]+=.75*(1-d*d)}}
+    for(let k=0;k<GX*GZ;k++)if(!ceilG[k])bakeData[k*4]*=1-.62*(1-Math.exp(-shade[k]*1.5))}
   bakeTex.needsUpdate=true}
 
 /* ───────────── Build meshes ───────────── */
@@ -1583,7 +1608,7 @@ const MODELS=[
   {n:'teatable',box:[1,1,1,0],tint:c=>c.setRGB(.5,.55,.55),big:1},
   {n:'armchair',box:[1,1,1,0],tint:c=>c.setRGB(.56,.43,.34),big:1},
   {n:'bench',box:[1,1,1,0],tint:c=>c.setRGB(.6,.62,.62)},
-  {n:'pot',sets:['pot'],box:[1.04,.72,1.04,0],tint:c=>c.setRGB(.42,.78,1.05)},
+  {n:'plantA',leaf:true,rough:.9,px:MOBILE?1024:2048},{n:'plantB',leaf:true,rough:.9,px:MOBILE?1024:2048},{n:'bottles',px:MOBILE?768:1536,tint:c=>c.setScalar(1.5)},
   {n:'teaset'},{n:'vase',box:[1,1,1,0]},{n:'brasspot',box:[1,1,1,0],tint:c=>c.setRGB(1.5,1,.42)},{n:'bucket',box:[1,1,1,0]},
   {n:'hermaphroditus',rough:.42,px:MOBILE?1536:3072,big:1},{n:'aphrodite',rough:.5,px:MOBILE?1024:2048,big:1},{n:'greek',rough:.6,big:1},{n:'buddha',rough:.7,big:1,tint:c=>c.setScalar(1.5)},
   {n:'ottoman',box:[1,1,1,0],col:1.5,tint:c=>c.lerp(new THREE.Color(.55,.42,.34),.45).multiplyScalar(2.6)},

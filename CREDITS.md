@@ -78,7 +78,6 @@ The wooden mannequin (`assets/models/bow.glb`, and standing in `figure.glb`) was
 | [Chinese Commode](https://polyhaven.com/a/chinese_commode) | bedroom chest, entrance cabinet |
 | [Chinese Tea Table](https://polyhaven.com/a/chinese_tea_table) | low tables |
 | [Chinese Console Table](https://polyhaven.com/a/chinese_console_table) | gallery benches |
-| [Planter Pot Clay](https://polyhaven.com/a/planter_pot_clay) | planters |
 | [Tea Set 01](https://polyhaven.com/a/tea_set_01) | tea set |
 | [Ceramic Vase 02](https://polyhaven.com/a/ceramic_vase_02) | vases |
 | [Brass Pot 01](https://polyhaven.com/a/brass_pot_01) | brass pot in the lounge |
@@ -86,6 +85,9 @@ The wooden mannequin (`assets/models/bow.glb`, and standing in `figure.glb`) was
 | [Armchair 01](https://polyhaven.com/a/ArmChair_01) | library armchairs |
 | [Ottoman 01](https://polyhaven.com/a/Ottoman_01) | seats round the stage |
 | [Side Table 01](https://polyhaven.com/a/side_table_01) | bedside tables |
+| [Potted Plant 01](https://polyhaven.com/a/potted_plant_01) | potted plants indoors (clay recoloured) |
+| [Potted Plant 02](https://polyhaven.com/a/potted_plant_02) | potted plants indoors (clay recoloured) |
+| [Wine Bottles 01](https://polyhaven.com/a/wine_bottles_01) | bottles in the show room bar |
 | [Island Tree 01](https://polyhaven.com/a/island_tree_01) | garden oaks; leaves also used for holly, hawthorn, bamboo and the far woods |
 | [Island Tree 02](https://polyhaven.com/a/island_tree_02) | wide garden oaks |
 | [Fir Sapling Medium](https://polyhaven.com/a/fir_sapling_medium) | yew and pine foliage |
