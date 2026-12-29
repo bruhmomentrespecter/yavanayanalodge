@@ -543,4 +543,3 @@ export const BOW = {
   spine: {at: [0, 1.05, 0], turn: [0.76222, 0, 0, 0.64732]},
   spine1: {at: [0, 1.16, 0], turn: [0.80209, 0, 0, 0.5972]},
 };
-export const BOW = tunePose(RAW_BOW, {hips: 20, thigh: -52, spread: 0, knee: -52, spine: 0});
