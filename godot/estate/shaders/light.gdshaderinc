@@ -33,13 +33,13 @@ vec3 spot_at(vec3 at, vec3 n, vec3 from, vec3 color) {
 }
 
 // the shine of that lamp on something smooth
-vec3 gleam_at(vec3 at, vec3 n, vec3 v, float rough, vec3 from, vec3 color) {
+vec3 gleam_at(vec3 at, vec3 n, vec3 v, float dull, vec3 from, vec3 color) {
 	vec3 l = from - at;
 	float d = max(length(l), 0.01);
 	l /= d;
 	vec3 h = normalize(l + v);
 	float edge = clamp(1.0 - pow(d / 6.5, 4.0), 0.0, 1.0);
-	float a = rough * rough;
+	float a = dull * dull;
 	float nh = max(dot(n, h), 0.0);
 	float k = nh * nh * (a * a - 1.0) + 1.0;
 	float f = 0.04 + 0.96 * pow(1.0 - max(dot(v, h), 0.0), 5.0);
