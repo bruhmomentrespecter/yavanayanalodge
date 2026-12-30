@@ -1,3 +1,4 @@
+@tool
 class_name EstateScene
 extends Node3D
 ## Puts the exported estate together: geometry from world.bin, materials and light from estate.json.

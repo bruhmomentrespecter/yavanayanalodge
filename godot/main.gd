@@ -3,6 +3,9 @@ extends Node3D
 ## Left thumb walks, right thumb looks. On a PC: WASD, drag to look, Shift runs, F sits, C crouches, Z zooms, T talks, 0 to 9 jump, Tab opens the menu.
 
 const START := "entrance"
+## Your own scene, kept on your own computer. It starts as a copy of the other one.
+const MINE := "res://my_things/my_things.tscn"
+const MINE_START := "res://my_things_start.tscn"
 
 ## Shows the lighter estate that a phone gets. Tick it in the Inspector to see that one on a PC.
 @export var phone_version := false
@@ -37,6 +40,7 @@ func _ready() -> void:
 	if trouble != "":
 		hud.fail("The estate did not load: %s. Let Godot finish importing, then press F5 again." % trouble)
 		return
+	_add_my_things()
 	walker.setup(estate.map, estate.data.seats)
 	add_child(walker)
 	add_child(lamps)
@@ -120,6 +124,16 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			walker.lock_mouse(false)
 			hud.show_menu(false)
 			hud.hush()
+
+
+func _add_my_things() -> void:
+	if ResourceLoader.exists(MINE):
+		var scene := load(MINE) as PackedScene
+		if scene != null:
+			add_child(scene.instantiate())
+	elif OS.has_feature("editor"):
+		DirAccess.make_dir_recursive_absolute(MINE.get_base_dir())
+		DirAccess.copy_absolute(MINE_START, MINE)
 
 
 func _connect() -> void:
