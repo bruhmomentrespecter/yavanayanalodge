@@ -82,6 +82,29 @@ func nearest(at: Vector3, yaw: float) -> Person:
 	return best
 
 
+## Whoever stands under a tap on the screen and is close enough to answer, or null.
+func under_ray(from: Vector3, way: Vector3, at: Vector3) -> Person:
+	var best: Person = null
+	var least := INF
+	for p in _people:
+		if not p.picture.visible or absf(p.at.y - at.y) > 1.3 or Vector2(p.at.x - at.x, p.at.z - at.z).length() > 4.0:
+			continue
+		if not _estate.map.in_view(Vector2(at.x, at.z), Vector2(p.at.x, p.at.z)):
+			continue
+		var inward := p.picture.global_transform.affine_inverse()
+		var start := inward * from
+		var along := inward.basis * way
+		if absf(along.z) < 0.0001:
+			continue
+		var t := -start.z / along.z
+		var hit := start + along * t
+		var box := p.picture.get_aabb()
+		if t > 0.0 and t < least and hit.x > box.position.x and hit.x < box.end.x and hit.y > box.position.y and hit.y < box.end.y:
+			least = t
+			best = p
+	return best
+
+
 func hush() -> void:
 	if speaking != null:
 		speaking.wait = 1.5

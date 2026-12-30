@@ -43,6 +43,9 @@ var _groups := {}          # name of a set of buttons: {choice: button}
 var _toggles := {}
 var _root := Control.new()
 var _choices: Array = []
+var _pick_buttons: Array[Button] = []
+var _hint := Label.new()
+var _touch := false
 
 
 func _init() -> void:
@@ -78,10 +81,10 @@ func build(rooms: Array, stick: TouchStick) -> void:
 	_open = _button("Rooms", func() -> void: show_menu(not _menu.visible))
 	_pin(_open, Control.PRESET_TOP_RIGHT, Vector2(-150, 16), Vector2(120, 50))
 	_build_menu(rooms)
-	var touch := DisplayServer.is_touchscreen_available()
+	_touch = DisplayServer.is_touchscreen_available()
 	_sit = _button("Sit down", func() -> void: sit_pressed.emit())
 	_pin(_sit, Control.PRESET_BOTTOM_RIGHT, Vector2(-190, -140), Vector2(150, 60))
-	_talk = _button("Talk", func() -> void: talk_pressed.emit())
+	_talk = _button("Talk" if _touch else "Talk (T)", func() -> void: talk_pressed.emit())
 	_pin(_talk, Control.PRESET_BOTTOM_RIGHT, Vector2(-190, -210), Vector2(150, 60))
 	_zoom = _button("Zoom", func() -> void: zoom_pressed.emit())
 	_pin(_zoom, Control.PRESET_BOTTOM_LEFT, Vector2(300, -160), Vector2(90, 60))
@@ -89,11 +92,23 @@ func build(rooms: Array, stick: TouchStick) -> void:
 	_pin(_crouch, Control.PRESET_BOTTOM_LEFT, Vector2(300, -90), Vector2(90, 60))
 	_lock = _button("Lock mouse to look", func() -> void: lock_pressed.emit())
 	_pin(_lock, Control.PRESET_BOTTOM_RIGHT, Vector2(-230, -66), Vector2(190, 46))
-	_lock.visible = not touch
+	_lock.visible = not _touch
 	_sit.visible = false
 	_talk.visible = false
 	_build_talk()
+	_hint.text = "Left thumb walks, right thumb looks" if _touch else "WASD or arrows to walk, drag to look, 0 to 9 to jump, Tab for the menu"
+	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hint.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
+	_pin(_hint, Control.PRESET_CENTER_BOTTOM, Vector2(-320, -46), Vector2(640, 30))
 	_root.move_child(_fade, -1)
+
+
+## Tells how to walk, for a little while.
+func show_hint() -> void:
+	var tween := create_tween()
+	tween.tween_interval(9.0)
+	tween.tween_property(_hint, "modulate:a", 0.0, 0.6)
 
 
 func reveal() -> void:
@@ -160,7 +175,7 @@ func set_stance(low: bool, closer: bool) -> void:
 
 func set_seat(near: bool, sitting: bool) -> void:
 	_sit.visible = (near or sitting) and not talking
-	_sit.text = "Stand up" if sitting else "Sit down"
+	_sit.text = ("Stand up" if sitting else "Sit down") + ("" if _touch else " (F)")
 
 
 func set_talk(near: bool) -> void:
@@ -176,6 +191,7 @@ func speak(info: Dictionary) -> void:
 	_choices = info.get("choices", [])
 	_name.text = str(info.name)
 	_line.text = str(info.get("greeting", ""))
+	_pick_buttons.clear()
 	for old in _picks.get_children():
 		old.queue_free()
 	for i in _choices.size():
@@ -183,6 +199,7 @@ func speak(info: Dictionary) -> void:
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.custom_minimum_size.y = 50
 		_picks.add_child(button)
+		_pick_buttons.append(button)
 	_say.visible = true
 	_sit.visible = false
 	_talk.visible = false
@@ -192,6 +209,8 @@ func speak(info: Dictionary) -> void:
 func choose(i: int) -> void:
 	if talking and i < _choices.size():
 		_line.text = str(_choices[i].text)
+		for j in _pick_buttons.size():
+			_colour(_pick_buttons[j], j == i)
 
 
 func hush() -> void:

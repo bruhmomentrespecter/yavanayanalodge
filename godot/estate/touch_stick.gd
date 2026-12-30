@@ -28,7 +28,7 @@ func drag(finger: int, at: Vector2) -> void:
 	if finger != _finger:
 		return
 	var pull := ((at - _centre) / REACH).limit_length(1.0)
-	value = pull if pull.length() > 0.12 else Vector2.ZERO
+	value = pull.normalized() * maxf(0.0, (pull.length() - 0.12) / 0.88)
 	queue_redraw()
 
 
