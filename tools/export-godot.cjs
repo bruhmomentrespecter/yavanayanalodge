@@ -50,6 +50,13 @@ const ROOT = path.join(__dirname, '..'), OUT = path.join(ROOT, 'godot/estate/wor
       return byImage.get(key);
     };
 
+    // the mean of a roughness picture; one number is enough for the port
+    const dullness = t => {
+      if (!t?.image) return 1;
+      const c = document.createElement('canvas'), x = c.getContext('2d', {willReadFrequently: true}); c.width = c.height = 32;
+      if (t.image.data) { const u = document.createElement('canvas'), g = u.getContext('2d'); u.width = t.image.width; u.height = t.image.height; const d = g.createImageData(u.width, u.height); d.data.set(t.image.data); g.putImageData(d, 0, 0); x.drawImage(u, 0, 0, 32, 32); } else x.drawImage(t.image, 0, 0, 32, 32);
+      const d = x.getImageData(0, 0, 32, 32).data; let sum = 0; for (let i = 1; i < d.length; i += 4) sum += d[i]; return Math.round(sum / 1024 / 2.55) / 100;
+    };
     /* materials: standard ones by their values, drawn ones by the kind of shader and its numbers */
     const kindOf = u => !u ? null : u.al ? 'curtain' : u.k && u.far ? 'hills' : u.lampK && u.o ? 'falls' : u.c ? 'beam' : u.s && u.o ? 'haze' : u.uT && u.o ? 'fire' : Object.keys(u).join() === 'uT' ? 'oculus' : null;
     const material = m => {
@@ -58,7 +65,7 @@ const ROOT = path.join(__dirname, '..'), OUT = path.join(ROOT, 'godot/estate/wor
         if (!kind) { byMat.set(m, -1); skipped[m.type + ' ' + Object.keys(u || {})] = 1; }
         else {
           byMat.set(m, mats.length); const p = {}; for (const k in u || {}) if (typeof u[k].value === 'number' && !/uT|lampK|dayK|night|skyOn/.test(k)) p[k === 's' ? 'grain' : k] = u[k].value;
-          mats.push(kind === 'lit' ? {kind, map: image(m.map), normal: image(m.normalMap), normalScale: m.normalScale.x, metal: m.metalness, rough: m.roughness, emissiveMap: image(m.emissiveMap), alpha: m.alphaTest || 0, double: m.side === 2, peak: 1, ...Object.fromEntries(['leaf', 'sway', 'wet', 'moss', 'env', 'book'].map(k => [k, !!lo[k]]))}
+          mats.push(kind === 'lit' ? {kind, map: image(m.map), normal: image(m.normalMap), normalScale: m.normalScale.x, metal: m.metalness, rough: m.roughness * dullness(m.roughnessMap), emissiveMap: image(m.emissiveMap), alpha: m.alphaTest || 0, double: m.side === 2, peak: 1, ...Object.fromEntries(['leaf', 'sway', 'wet', 'moss', 'env', 'book'].map(k => [k, !!lo[k]]))}
             : kind === 'glow' ? {kind, map: image(m.map), flame: m === E.flameM, neon: m === E.neonB ? 1 : m === E.neonV ? 2 : 0, double: m.side === 2, peak: 1} : {kind, p, peak: 1});
         }
       }

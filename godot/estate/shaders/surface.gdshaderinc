@@ -75,6 +75,13 @@ vec3 binding(vec3 c) {
 }
 #endif
 
+// how much of the sky a surface gives back: nearly nothing where it is dull, more at a glancing angle where it is smooth
+float sky_share(float facing, float dull) {
+	vec4 r = dull * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04);
+	float a = min(r.x * r.x, exp2(-9.28 * facing)) * r.x + r.y;
+	return 0.04 * (r.z - 1.04 * a) + 1.04 * a + r.w;
+}
+
 void vertex() {
 	vec3 size2 = vec3(dot(MODEL_MATRIX[0].xyz, MODEL_MATRIX[0].xyz), dot(MODEL_MATRIX[1].xyz, MODEL_MATRIX[1].xyz), dot(MODEL_MATRIX[2].xyz, MODEL_MATRIX[2].xyz));
 	w_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -114,6 +121,7 @@ void fragment() {
 		vec3 m = texture(normal_map, UV).xyz * 2.0 - 1.0;
 		n = normalize((t * m.x + b * m.y) * s * normal_scale + n * m.z);
 	}
+	float dull = rough;
 	vec3 c = tex.rgb * tint * COLOR.rgb * COLOR.rgb;
 #ifdef BOOK
 	c = binding(c);
@@ -128,6 +136,7 @@ void fragment() {
 		float fine = 0.5 + 0.5 * sin(w_pos.x * 9.0 + sin(w_pos.z * 7.0 + w_pos.y * 5.0) * 2.0) * sin(w_pos.z * 11.0 + w_pos.y * 8.0);
 		float w = wet * mix(1.0, smoothstep(0.3, 0.95, bk.r), under) * (0.5 + 0.5 * broad) * max(n.y, 0.25);
 		c *= 1.0 - 0.42 * w;
+		dull = mix(dull, 0.17, w);
 		shine += horizon * w * 0.34 * edge;
 		float mo = moss * smoothstep(0.35, 0.85, n.y + 0.55 * (broad * 0.6 + fine * 0.4) - 0.25) * (1.0 - under);
 		c = mix(c, vec3(0.085, 0.125, 0.03) * (0.55 + 0.7 * fine), mo * 0.85);
@@ -137,12 +146,15 @@ void fragment() {
 		float o = wetness * (1.0 - under);
 		float up = max(n.y, 0.0);
 		c *= 1.0 - o * (leaf > 0.5 ? 0.14 : 0.2 + 0.16 * up);
-		shine += horizon * o * (1.0 - leaf) * up * 0.2 * edge;
+		dull = mix(dull, leaf > 0.5 ? 0.45 : 0.2, o * (0.25 + 0.5 * up));
 	}
 	vec3 e = light_at(w_pos, n);
-	shine += gloss * (horizon * sky_k * mix(1.0, 0.05 + 0.55 * bk.r, under) * step(-3.2, w_pos.y) + 0.07 * e) * (0.03 + 0.25 * edge);
-	if (rough < 0.72) {
-		shine += gleam_at(w_pos, n, v, rough, spot_a, spot_a_color) + gleam_at(w_pos, n, v, rough, spot_b, spot_b_color);
+	if (gloss > 0.5) {
+		vec3 sky = vec3(0.46, 0.51, 0.52) * sky_k * mix(1.0, 0.05 + 0.55 * bk.r, under) * step(-3.2, w_pos.y) + 0.2 * e;
+		shine += sky * sky_share(clamp(dot(n, v), 0.0, 1.0), dull);
+	}
+	if (dull < 0.72) {
+		shine += gleam_at(w_pos, n, v, dull, spot_a, spot_a_color) + gleam_at(w_pos, n, v, dull, spot_b, spot_b_color);
 	}
 	ALBEDO = min(c * e * PI_INV * (1.0 - 0.5 * metal) + shine, vec3(6.0));
 }

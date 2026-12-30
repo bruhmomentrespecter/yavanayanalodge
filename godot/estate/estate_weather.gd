@@ -2,9 +2,9 @@ class_name EstateWeather
 extends Node3D
 ## Rain, the splashes it makes, its sound, and how far one sees.
 
-const SPLASHES := 90
 
 var muted := false
+var splashes := 90 if OS.has_feature("mobile") else 220
 
 var _estate: EstateScene
 var _streaks := MultiMeshInstance3D.new()
@@ -26,8 +26,8 @@ func setup(estate: EstateScene) -> void:
 	_fill(_streaks, _rain, drops)
 	for i in drops:
 		_streaks.multimesh.set_instance_custom_data(i, Color(randf(), randf(), randf(), randf()))
-	_fill(_splashes, estate.shader("splash"), SPLASHES)
-	for i in SPLASHES:
+	_fill(_splashes, estate.shader("splash"), splashes)
+	for i in splashes:
 		_ages.append(1.0)
 		_splashes.multimesh.set_instance_custom_data(i, Color(1.0, 1.0, 0.0, 0.0))
 	var bus := AudioServer.bus_count
@@ -91,7 +91,7 @@ func _far(share: float, at: Vector3, at_once: bool) -> void:
 
 func _splash(at: Vector3, yaw: float, share: float, delta: float) -> void:
 	var many := _splashes.multimesh
-	for i in SPLASHES:
+	for i in splashes:
 		if _ages[i] < 1.0:
 			_ages[i] = minf(1.0, _ages[i] + delta * 4.5)
 			many.set_instance_custom_data(i, Color(_ages[i], 0.6 + 0.8 * fposmod(i * 0.618, 1.0), 0.0, 0.0))
@@ -103,7 +103,8 @@ func _splash(at: Vector3, yaw: float, share: float, delta: float) -> void:
 		var x := at.x + sin(turn) * away
 		var z := at.z + cos(turn) * away
 		var y := -0.7 if pow((x + 2.6) / 8.2, 2.0) + pow((z + 27.0) / 4.9, 2.0) < 1.0 else _estate.map.floor_at(x, z, at.y, 1.5)
-		if is_nan(y) or _estate.map.under_roof(x, z):
+		var shrine: Array = _estate.data.shrine
+		if is_nan(y) or z > 11.4 or _estate.map.under_roof(x, z) or (absf(x - float(shrine[0])) < 1.45 and absf(z - float(shrine[2])) < 1.4):
 			continue
 		_ages[i] = 0.0
 		many.set_instance_transform(i, Transform3D(Basis.IDENTITY, Vector3(x, y + 0.03, z)))
@@ -112,12 +113,12 @@ func _splash(at: Vector3, yaw: float, share: float, delta: float) -> void:
 func _mix(at: Vector3, delta: float) -> void:
 	var lower := _estate.map.in_lower(at)
 	var roof := lower or _estate.map.under_roof(at.x, at.z)
-	var show := _estate.map.in_show_room(at)
+	var staged := _estate.map.in_show_room(at)
 	var day := 0.0 if lower else _estate.map.daylight(at.x, at.z)
 	var volume := 0.0 if muted else 0.8 * float(_estate.hour.volume)
-	var open := 0.12 if lower else (0.2 if show else (0.22 + 0.6 * day if roof else 1.0))
-	var wood := 0.0 if lower else (0.12 if show else (0.95 - 0.45 * day if roof else 0.0))
-	var tone := 260.0 if lower else (420.0 if show else (900.0 + 9000.0 * day * day if roof else 16000.0))
+	var open := 0.12 if lower else (0.2 if staged else (0.22 + 0.6 * day if roof else 1.0))
+	var wood := 0.0 if lower else (0.12 if staged else (0.95 - 0.45 * day if roof else 0.0))
+	var tone := 260.0 if lower else (420.0 if staged else (900.0 + 9000.0 * day * day if roof else 16000.0))
 	var k := 1.0 - exp(-delta / 0.35)
 	_loud[0] = lerpf(_loud[0], open * volume, k)
 	_loud[1] = lerpf(_loud[1], wood * volume, k)

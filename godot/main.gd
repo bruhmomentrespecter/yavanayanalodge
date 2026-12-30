@@ -15,6 +15,8 @@ var mirrors: Array[PlaneMirror] = []
 var _time := "day"
 var _sky := "off"
 var _sharp := 0
+var _chosen := false       # the sharpness was set by hand: leave it
+var _slow := 0.0
 var _room: Dictionary = {}
 var _wait := 0.0
 var _running := false
@@ -45,6 +47,9 @@ func _ready() -> void:
 	walker.place(estate.map.room(START))
 	_running = true
 	hud.reveal()
+	hud.show_hint()
+	if not OS.has_feature("mobile"):
+		_toggle_glow()
 
 
 func _process(delta: float) -> void:
@@ -57,7 +62,7 @@ func _process(delta: float) -> void:
 	weather.update(at, walker.camera.position, walker.yaw, delta)
 	if folk != null and folk.visible:
 		folk.update(at, walker.camera.position, delta)
-		if folk.speaking != null and folk.speaking.at.distance_to(at) > 3.4:
+		if folk.speaking != null and folk.speaking.at.distance_to(at) > 3.7:
 			hud.hush()
 		hud.set_talk(folk.nearest(at, walker.yaw) != null)
 	_wait -= delta
@@ -65,6 +70,7 @@ func _process(delta: float) -> void:
 		return
 	_wait = 0.25
 	estate.light_ordinary(at)
+	_ease(0.25)
 	var room := estate.map.room_at(at)
 	if not is_same(room, _room):
 		_room = room
@@ -124,15 +130,12 @@ func _connect() -> void:
 			mirror.set_on(not mirror.on)
 		hud.set_toggle("reflection", "Reflections: " + ("on" if mirrors[0].on else "off"), false))
 	hud.sharpness_pressed.connect(func() -> void:
-		_sharp = (_sharp + 1) % 3
-		get_viewport().scaling_3d_scale = [1.0, 0.75, 0.5][_sharp]
-		hud.set_toggle("sharpness", "Sharpness: " + ["full", "three quarters", "half"][_sharp], false))
-	hud.glow_pressed.connect(func() -> void:
-		var on := not estate.environment.glow_enabled
-		estate.environment.glow_enabled = on
-		estate.environment.glow_intensity = 0.4
-		estate.environment.glow_hdr_threshold = 1.05
-		hud.set_toggle("glow", "Glow round lights: " + ("on" if on else "off"), false))
+		_chosen = true
+		_set_sharp((_sharp + 1) % 3))
+	hud.glow_pressed.connect(_toggle_glow)
+	walker.tapped.connect(func(where: Vector2) -> void:
+		if folk != null and folk.visible and not hud.talking:
+			_speak_to(folk.under_ray(walker.camera.project_ray_origin(where), walker.camera.project_ray_normal(where), walker.at)))
 	hud.sit_pressed.connect(walker.toggle_seat)
 	hud.zoom_pressed.connect(walker.toggle_zoom)
 	hud.crouch_pressed.connect(walker.toggle_low)
@@ -159,8 +162,31 @@ func _set_hour(time: String, sky: String) -> void:
 	_sky = sky
 	estate.set_hour(time, sky)
 	weather.refresh()
+	estate.environment.glow_intensity = 0.25 if time == "day" else 0.45
 	hud.set_choice("time", time)
 	hud.set_choice("weather", sky)
+
+
+func _toggle_glow() -> void:
+	var on := not estate.environment.glow_enabled
+	estate.environment.glow_enabled = on
+	estate.environment.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
+	estate.environment.glow_hdr_threshold = 1.05
+	hud.set_toggle("glow", "Glow round lights: " + ("on" if on else "off"), false)
+
+
+func _set_sharp(step_down: int) -> void:
+	_sharp = step_down
+	get_viewport().scaling_3d_scale = [1.0, 0.75, 0.5][_sharp]
+	hud.set_toggle("sharpness", "Sharpness: " + ["full", "three quarters", "half"][_sharp], false)
+
+
+## A device that stays slow gets a picture that is easier to draw.
+func _ease(passed: float) -> void:
+	_slow = _slow + passed if Engine.get_frames_per_second() < 30.0 and get_window().has_focus() else 0.0
+	if _slow > 5.0 and not _chosen and _sharp < 2:
+		_slow = 0.0
+		_set_sharp(_sharp + 1)
 
 
 func _go(room: Dictionary) -> void:
@@ -174,7 +200,10 @@ func _go(room: Dictionary) -> void:
 func _talk() -> void:
 	if folk == null or not folk.visible or hud.talking:
 		return
-	var person := folk.nearest(walker.at, walker.yaw)
+	_speak_to(folk.nearest(walker.at, walker.yaw))
+
+
+func _speak_to(person: Folk.Person) -> void:
 	if person == null:
 		return
 	folk.speaking = person
@@ -197,5 +226,6 @@ func _toggle_folk() -> void:
 		hud.hush()
 		folk.visible = not folk.visible
 	walker.taken = folk.seats_taken() if folk.visible else []
+	walker.leave_taken_seat()
 	hud.set_talk(false)
 	hud.set_toggle("folk", "Characters: " + ("on" if folk.visible else "off"), false)

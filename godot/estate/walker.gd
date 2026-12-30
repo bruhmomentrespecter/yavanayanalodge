@@ -6,6 +6,8 @@ extends Node3D
 signal seat_changed(near: bool, sitting: bool)
 signal stance_changed
 signal lock_changed(locked: bool)
+## A short tap or click on the world, at this point of the screen.
+signal tapped(where: Vector2)
 
 const EYE := 1.62
 const EYE_LOW := 0.9
@@ -34,6 +36,8 @@ var _eye := EYE
 var _zoom := 1.0
 var _bob := 0.0
 var _look := -1            # the finger that looks
+var _tap := Vector2.ZERO   # where it went down, and when
+var _tap_time := 0
 var _seat: Dictionary = {}
 var _stood := Vector3.ZERO
 var _turn := 0.0           # time left for turning towards the view from a seat
@@ -73,6 +77,12 @@ func toggle_seat() -> void:
 		_turn = 1.0
 		_move = Vector2.ZERO
 		stance_changed.emit()
+
+
+## Someone else has the seat now.
+func leave_taken_seat() -> void:
+	if taken.has(_seat):
+		_stand()
 
 
 func toggle_low() -> void:
@@ -129,6 +139,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if not touch.pressed:
 			if touch.index == _look:
 				_look = -1
+				_tap_up(touch.position)
 			stick.lift(touch.index)
 		elif covered.call(touch.position):
 			pass
@@ -136,18 +147,40 @@ func _unhandled_input(event: InputEvent) -> void:
 			stick.press(touch.index, touch.position)
 		elif _look < 0:
 			_look = touch.index
+			_tap_down(touch.position)
 	elif event is InputEventScreenDrag:
 		var drag := event as InputEventScreenDrag
 		if drag.index == _look:
 			_turn_by(drag.relative, 0.0052)
 		else:
 			stick.drag(drag.index, drag.position)
+	elif event is InputEventMouseButton and event.device != InputEvent.DEVICE_ID_EMULATION:
+		var click := event as InputEventMouseButton
+		if click.button_index != MOUSE_BUTTON_LEFT:
+			return
+		if not click.pressed:
+			if not is_locked():
+				_tap_up(click.position)
+		elif is_locked():
+			tapped.emit(get_viewport().get_visible_rect().size / 2.0)
+		else:
+			_tap_down(click.position)
 	elif event is InputEventMouseMotion and event.device != InputEvent.DEVICE_ID_EMULATION:
 		var motion := event as InputEventMouseMotion
 		if is_locked():
 			_turn_by(motion.relative, 0.0021)
 		elif motion.button_mask & MOUSE_BUTTON_MASK_LEFT:
 			_turn_by(motion.relative, 0.0036)
+
+
+func _tap_down(where: Vector2) -> void:
+	_tap = where
+	_tap_time = Time.get_ticks_msec()
+
+
+func _tap_up(where: Vector2) -> void:
+	if Time.get_ticks_msec() - _tap_time < 350 and where.distance_to(_tap) < 9.0:
+		tapped.emit(where)
 
 
 func _walk(wish: Vector2, delta: float) -> void:
@@ -201,9 +234,9 @@ func _look_for_seat() -> void:
 	for seat: Dictionary in _seats:
 		if absf(float(seat.at[0]) - at.x) > least or absf(float(seat.at[2]) - at.z) > least or absf(float(seat.at[1]) - at.y) > 1.0 or bool(seat.den) != lower or taken.has(seat):
 			continue
-		var place := EstateScene.v3(seat.at)
-		var d := Vector2(place.x - at.x, place.z - at.z).length()
-		if d < least and (_map.lower_cell(place) == _map.lower_cell(at) if lower else _map.in_view(Vector2(at.x, at.z), Vector2(place.x, place.z))):
+		var spot := EstateScene.v3(seat.at)
+		var d := Vector2(spot.x - at.x, spot.z - at.z).length()
+		if d < least and (_map.lower_cell(spot) == _map.lower_cell(at) if lower else _map.in_view(Vector2(at.x, at.z), Vector2(spot.x, spot.z))):
 			least = d
 			best = seat
 	_near = best
