@@ -3,7 +3,7 @@
 Two versions with the same parts and the same numbers:
 
 - **`js/character/`** runs now, in three.js. Try it at `examples/character.html`.
-- **`godot/character/`** is the port, for **Godot 4.6 or later** (`TwoBoneIK3D` arrived there). Copy the folder into a project.
+- **`godot/character/`** is the port, for **Godot 4.6 or later** (`TwoBoneIK3D` arrived there), and part of the project in `godot/`.
 
 The JS has been run and tested. The GDScript has been parsed, and its engine calls compared with the 4.8 class list, but **it has not been run in Godot**. Expect to fix small things on first import.
 
