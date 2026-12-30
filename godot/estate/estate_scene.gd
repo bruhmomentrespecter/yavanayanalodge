@@ -79,7 +79,9 @@ func set_hour(time: String, weather: String) -> void:
 	hour = data.light[weather + " " + time]
 	for key: String in GLOBALS:
 		var value: Variant = hour[GLOBALS[key]]
-		RenderingServer.global_shader_parameter_set(key, v3(value) if value is Array else float(value))
+		if value is Array:
+			value = v3(value)
+		RenderingServer.global_shader_parameter_set(key, value)
 	for i in _materials.size():
 		var info: Dictionary = data.mats[i]
 		var peak: float = float(info.peak) * float(info.get("tintPeak", 1.0))
