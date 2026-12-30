@@ -1,75 +1,201 @@
 extends Node3D
-## The phone trial: the bathhouse, its pool and the garden in front of it.
-## Left thumb walks, right thumb looks. On a PC: WASD or arrows, Shift to run, drag to look.
+## The estate: puts the house, the walker, the weather, the people and the menu together.
+## Left thumb walks, right thumb looks. On a PC: WASD, drag to look, Shift runs, F sits, C crouches, Z zooms, T talks, 0 to 9 jump, Tab opens the menu.
 
-const TIMES: Array[String] = ["day", "dusk", "night"]
+const START := "entrance"
 
 var estate := EstateScene.new()
 var walker := Walker.new()
-var mirror := PoolMirror.new()
+var weather := EstateWeather.new()
+var lamps := NearLamps.new()
+var hud := Hud.new()
+var folk: Folk
+var mirrors: Array[PlaneMirror] = []
 
-var _stats := Label.new()
-var _time := 0
+var _time := "day"
+var _sky := "off"
 var _sharp := 0
+var _room: Dictionary = {}
 var _wait := 0.0
+var _running := false
 
 
 func _ready() -> void:
+	add_child(hud)
+	# let the first picture through before the long work
+	await get_tree().process_frame
+	await get_tree().process_frame
 	add_child(estate)
-	if not estate.build():
-		_say("The estate did not load. Let Godot finish importing, then press F5 again.")
+	var trouble := estate.build()
+	if trouble != "":
+		hud.fail("The estate did not load: %s. Let Godot finish importing, then press F5 again." % trouble)
 		return
-	walker.setup(estate.data)
+	walker.setup(estate.map, estate.data.seats)
 	add_child(walker)
-	mirror.setup(estate, walker.camera)
-	add_child(mirror)
-	estate.set_time(TIMES[0])
-	_make_buttons()
+	add_child(lamps)
+	lamps.setup(estate)
+	add_child(weather)
+	weather.setup(estate)
+	var pixels := 512 if OS.has_feature("mobile") else 1024
+	_add_mirror(estate.pool, AABB(Vector3(-17, -1, -36), Vector3(29, 12, 46)), pixels)
+	_add_mirror(estate.wall_mirror, AABB(Vector3(0.2, -1, -3), Vector3(7.1, 4, 11.3)), pixels)
+	hud.build(estate.map.rooms, walker.stick)
+	_connect()
+	_set_hour(_time, _sky)
+	walker.place(estate.map.room(START))
+	_running = true
+	hud.reveal()
 
 
 func _process(delta: float) -> void:
-	_wait -= delta
-	if _wait > 0.0 or estate.data.is_empty():
+	if not _running:
 		return
-	_wait = 0.5
-	_stats.text = "%d fps   %dk triangles   %d draws" % [
+	delta = minf(delta, 0.05)
+	var at := walker.at
+	estate.look_from(at)
+	lamps.update(at, delta)
+	weather.update(at, walker.camera.position, walker.yaw, delta)
+	if folk != null and folk.visible:
+		folk.update(at, walker.camera.position, delta)
+		if folk.speaking != null and folk.speaking.at.distance_to(at) > 3.4:
+			hud.hush()
+		hud.set_talk(folk.nearest(at, walker.yaw) != null)
+	_wait -= delta
+	if _wait > 0.0:
+		return
+	_wait = 0.25
+	estate.light_ordinary(at)
+	var room := estate.map.room_at(at)
+	if not is_same(room, _room):
+		_room = room
+		hud.set_room(room)
+	hud.set_here(at, walker.yaw)
+	hud.set_stats("%d fps   %dk triangles   %d draws" % [
 		Engine.get_frames_per_second(),
 		int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000.0),
-		int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))]
+		int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))])
 
 
-func _make_buttons() -> void:
-	var layer := CanvasLayer.new()
-	add_child(layer)
-	layer.add_child(walker.stick)
-	var bar := HBoxContainer.new()
-	bar.position = Vector2(48, 20)
-	bar.add_theme_constant_override("separation", 12)
-	layer.add_child(bar)
-	_button(bar, "Time of day", func() -> void:
-		_time = (_time + 1) % TIMES.size()
-		estate.set_time(TIMES[_time]))
-	_button(bar, "Reflection", func() -> void: mirror.set_on(not mirror.on))
-	_button(bar, "Sharpness", func() -> void:
+func _unhandled_key_input(event: InputEvent) -> void:
+	var key := event as InputEventKey
+	if key == null or not key.pressed or key.echo or not _running:
+		return
+	var code := key.physical_keycode
+	if code >= KEY_0 and code <= KEY_9:
+		var number := int(code - KEY_0)
+		if hud.talking and number > 0:
+			hud.choose(number - 1)
+			return
+		for room: Dictionary in estate.map.rooms:
+			if int(room.n) == (10 if number == 0 else number):
+				_go(room)
+				return
+	match code:
+		KEY_F, KEY_SPACE:
+			walker.toggle_seat()
+		KEY_C:
+			walker.toggle_low()
+		KEY_Z:
+			walker.toggle_zoom()
+		KEY_T:
+			if hud.talking:
+				hud.hush()
+			else:
+				_talk()
+		KEY_TAB:
+			walker.lock_mouse(false)
+			hud.show_menu(true)
+		KEY_ESCAPE:
+			walker.lock_mouse(false)
+			hud.show_menu(false)
+			hud.hush()
+
+
+func _connect() -> void:
+	hud.room_picked.connect(_go)
+	hud.time_picked.connect(func(time: String) -> void: _set_hour(time, _sky))
+	hud.weather_picked.connect(func(sky: String) -> void: _set_hour(_time, sky))
+	hud.mute_pressed.connect(func() -> void:
+		weather.muted = not weather.muted
+		hud.set_toggle("mute", "Rain sound: " + ("off" if weather.muted else "on"), false))
+	hud.folk_pressed.connect(_toggle_folk)
+	hud.reflection_pressed.connect(func() -> void:
+		for mirror in mirrors:
+			mirror.set_on(not mirror.on)
+		hud.set_toggle("reflection", "Reflections: " + ("on" if mirrors[0].on else "off"), false))
+	hud.sharpness_pressed.connect(func() -> void:
 		_sharp = (_sharp + 1) % 3
-		get_viewport().scaling_3d_scale = [1.0, 0.75, 0.5][_sharp])
-	bar.add_child(_stats)
+		get_viewport().scaling_3d_scale = [1.0, 0.75, 0.5][_sharp]
+		hud.set_toggle("sharpness", "Sharpness: " + ["full", "three quarters", "half"][_sharp], false))
+	hud.glow_pressed.connect(func() -> void:
+		var on := not estate.environment.glow_enabled
+		estate.environment.glow_enabled = on
+		estate.environment.glow_intensity = 0.4
+		estate.environment.glow_hdr_threshold = 1.05
+		hud.set_toggle("glow", "Glow round lights: " + ("on" if on else "off"), false))
+	hud.sit_pressed.connect(walker.toggle_seat)
+	hud.zoom_pressed.connect(walker.toggle_zoom)
+	hud.crouch_pressed.connect(walker.toggle_low)
+	hud.talk_pressed.connect(_talk)
+	hud.talk_ended.connect(func() -> void:
+		walker.busy = false
+		folk.hush())
+	hud.lock_pressed.connect(func() -> void: walker.lock_mouse(not walker.is_locked()))
+	walker.covered = hud.covers
+	walker.lock_changed.connect(hud.set_lock)
+	walker.seat_changed.connect(hud.set_seat)
+	walker.stance_changed.connect(func() -> void: hud.set_stance(walker.low, walker.closer))
 
 
-func _button(bar: HBoxContainer, title: String, action: Callable) -> void:
-	var button := Button.new()
-	button.text = title
-	button.custom_minimum_size = Vector2(120, 52)
-	button.focus_mode = Control.FOCUS_NONE
-	button.pressed.connect(action)
-	bar.add_child(button)
+func _add_mirror(pane: MeshInstance3D, area: AABB, pixels: int) -> void:
+	var mirror := PlaneMirror.new()
+	mirror.setup(estate, pane, walker.camera, area, pixels)
+	add_child(mirror)
+	mirrors.append(mirror)
 
 
-func _say(text: String) -> void:
-	push_error(text)
-	var layer := CanvasLayer.new()
-	add_child(layer)
-	var label := Label.new()
-	label.text = text
-	label.position = Vector2(48, 48)
-	layer.add_child(label)
+func _set_hour(time: String, sky: String) -> void:
+	_time = time
+	_sky = sky
+	estate.set_hour(time, sky)
+	weather.refresh()
+	hud.set_choice("time", time)
+	hud.set_choice("weather", sky)
+
+
+func _go(room: Dictionary) -> void:
+	hud.hush()
+	hud.show_menu(false)
+	hud.through_dark(func() -> void:
+		walker.place(room)
+		lamps.forget())
+
+
+func _talk() -> void:
+	if folk == null or not folk.visible or hud.talking:
+		return
+	var person := folk.nearest(walker.at, walker.yaw)
+	if person == null:
+		return
+	folk.speaking = person
+	walker.busy = true
+	walker.lock_mouse(false)
+	hud.speak(person.info)
+
+
+func _toggle_folk() -> void:
+	if folk == null:
+		folk = Folk.new()
+		add_child(folk)
+		var trouble := folk.setup(estate)
+		if trouble != "":
+			folk.queue_free()
+			folk = null
+			hud.set_toggle("folk", trouble, false)
+			return
+	else:
+		hud.hush()
+		folk.visible = not folk.visible
+	walker.taken = folk.seats_taken() if folk.visible else []
+	hud.set_talk(false)
+	hud.set_toggle("folk", "Characters: " + ("on" if folk.visible else "off"), false)

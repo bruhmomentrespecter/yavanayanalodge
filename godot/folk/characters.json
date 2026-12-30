@@ -1,0 +1,123 @@
+{
+  "sprites": {
+    "walking": {
+      "image": "placeholder_walking.png",
+      "directions": 8,
+      "rows": 5,
+      "metres": 2
+    },
+    "lying": {
+      "image": "placeholder_lying.png",
+      "directions": 8,
+      "rows": 1,
+      "metres": 2,
+      "flat": true
+    }
+  },
+  "characters": [
+    {
+      "name": "Character 1",
+      "greeting": "Placeholder greeting.",
+      "sprite": "lying",
+      "at": [6.7, -6.6],
+      "facing": 180,
+      "height_above_floor": 0.04,
+      "choices": [
+        { "label": "Option one", "text": "Placeholder text for option one, character 1. A short description goes here." },
+        { "label": "Option two", "text": "Placeholder text for option two, character 1. A short description goes here." }
+      ]
+    },
+    {
+      "name": "Character 2",
+      "greeting": "Placeholder greeting.",
+      "sprite": "lying",
+      "at": [8.4, -6.6],
+      "facing": 180,
+      "height_above_floor": 0.04,
+      "choices": [
+        { "label": "Option one", "text": "Placeholder text for option one, character 2. A short description goes here." },
+        { "label": "Option two", "text": "Placeholder text for option two, character 2. A short description goes here." }
+      ]
+    },
+    {
+      "name": "Character 3",
+      "greeting": "Placeholder greeting.",
+      "sprite": "lying",
+      "at": [11.4, -6.5],
+      "facing": 180,
+      "height_above_floor": 0.04,
+      "choices": [
+        { "label": "Option one", "text": "Placeholder text for option one, character 3. A short description goes here." },
+        { "label": "Option two", "text": "Placeholder text for option two, character 3. A short description goes here." }
+      ]
+    },
+    {
+      "name": "Character 4",
+      "greeting": "Placeholder greeting.",
+      "sprite": "lying",
+      "at": [14.6, -6.5],
+      "facing": 180,
+      "height_above_floor": 0.04,
+      "choices": [
+        { "label": "Option one", "text": "Placeholder text for option one, character 4. A short description goes here." },
+        { "label": "Option two", "text": "Placeholder text for option two, character 4. A short description goes here." }
+      ]
+    },
+    {
+      "name": "Character 5",
+      "greeting": "Placeholder greeting.",
+      "sprite": "lying",
+      "at": [16.2, -6.5],
+      "facing": 180,
+      "height_above_floor": 0.04,
+      "choices": [
+        { "label": "Option one", "text": "Placeholder text for option one, character 5. A short description goes here." },
+        { "label": "Option two", "text": "Placeholder text for option two, character 5. A short description goes here." }
+      ]
+    },
+    {
+      "name": "Character 6",
+      "greeting": "Placeholder greeting.",
+      "sprite": "walking",
+      "at": [-8.4, -3],
+      "wander": true,
+      "choices": [
+        { "label": "Option one", "text": "Placeholder text for option one, character 6. A short description goes here." },
+        { "label": "Option two", "text": "Placeholder text for option two, character 6. A short description goes here." }
+      ]
+    },
+    {
+      "name": "Character 7",
+      "greeting": "Placeholder greeting.",
+      "sprite": "walking",
+      "at": [8.7, 4],
+      "wander": true,
+      "choices": [
+        { "label": "Option one", "text": "Placeholder text for option one, character 7. A short description goes here." },
+        { "label": "Option two", "text": "Placeholder text for option two, character 7. A short description goes here." }
+      ]
+    },
+    {
+      "name": "Character 8",
+      "greeting": "Placeholder greeting.",
+      "sprite": "walking",
+      "at": [10, -5],
+      "wander": true,
+      "choices": [
+        { "label": "Option one", "text": "Placeholder text for option one, character 8. A short description goes here." },
+        { "label": "Option two", "text": "Placeholder text for option two, character 8. A short description goes here." }
+      ]
+    },
+    {
+      "name": "Character 9",
+      "greeting": "Placeholder greeting.",
+      "sprite": "walking",
+      "at": [-11.8, 10.2],
+      "wander": true,
+      "choices": [
+        { "label": "Option one", "text": "Placeholder text for option one, character 9. A short description goes here." },
+        { "label": "Option two", "text": "Placeholder text for option two, character 9. A short description goes here." }
+      ]
+    }
+  ]
+}

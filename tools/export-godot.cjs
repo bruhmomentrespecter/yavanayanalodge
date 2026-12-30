@@ -1,122 +1,179 @@
-/* Exports a part of the estate from index.html for the Godot project: geometry, textures, light map and walking grid.
-     node tools/export-godot.cjs            (needs playwright, sharp, @gltf-transform/core and three@0.170.0 in NODE_PATH or beside it)
-   Writes godot/estate/: bathhouse.glb (geometry only, one node per material and 16 m block, named m<material>_<block>),
-   estate.json (materials, light, walking grid) and tex/. */
-const fs = require('fs'), path = require('path'), http = require('http'), {chromium} = require('playwright'), sharp = require('sharp');
-const ROOT = path.join(__dirname, '..'), OUT = path.join(ROOT, 'godot/estate'), THREE_DIR = process.env.THREE_DIR || path.dirname(require.resolve('three/package.json')), PORT = 9555;
-const PART = {box: [-31, 24, -50, .7], also: [[-5.7, .3, .6, 13.2]], shell: [[-18.2, 7.5, .6, 13.2]], low: -3, top: 40, trees: [-24, 16, -44, .7], walk: [-10, 9.6, -40, -.2], start: 'bathhouse',
-  // shell: walls and floors only, seen through the arches
-  // leave: furniture of the rooms next door, which cannot be seen from there
-  leave: [[-18, -10, -12.7, .7], [9.8, 18, -10.2, .7]]};
+/* Exports the estate from index.html for the Godot project.
+     node tools/export-godot.cjs            (needs playwright, sharp and three@0.170.0 in NODE_PATH, or THREE_DIR for the last)
+   Writes godot/estate/world/: estate.json (materials, light, rooms, seats and where each piece of geometry lies in world.bin),
+   world.bin (gzip: geometry, light map, walking layers) and tex/. */
+const fs = require('fs'), path = require('path'), http = require('http'), zlib = require('zlib'), crypto = require('crypto'), {chromium} = require('playwright'), sharp = require('sharp');
+const ROOT = path.join(__dirname, '..'), OUT = path.join(ROOT, 'godot/estate/world'), THREE_DIR = process.env.THREE_DIR || path.dirname(require.resolve('three/package.json')), PORT = 9555;
 
 (async () => {
-  const types = {'.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json'};
-  const server = http.createServer((q, s) => { const u = q.url.split('?')[0]; fs.readFile(path.join(ROOT, u === '/' ? 'index.html' : u), (e, b) => { s.writeHead(e ? 404 : 200, {'content-type': types[path.extname(u) || '.html'] || 'application/octet-stream'}); s.end(b); }); }).listen(PORT);
+  const types = {'.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json'}, saved = new Map(), pictures = [];
+  // a picture is named after what is in it, so that a new export leaves the unchanged ones alone
+  const picture = async (id, w, h, raw) => {
+    const name = crypto.createHash('md5').update(`${w}x${h}`).update(raw).digest('hex').slice(0, 10);
+    let opaque = true; for (let i = 3; i < raw.length && opaque; i += 4) opaque = raw[i] === 255;
+    const s = sharp(raw, {raw: {width: w, height: h, channels: 4}}), file = `${name}.${opaque ? 'jpg' : 'png'}`;
+    return [id, file, await (opaque ? s.removeAlpha().jpeg({quality: 88}) : s.png({compressionLevel: 9})).toBuffer()];
+  };
+  const server = http.createServer((q, s) => {
+    const u = new URL(q.url, 'http://x');
+    if (q.method === 'POST') { const parts = []; q.on('data', b => parts.push(b)).on('end', () => { const b = Buffer.concat(parts), g = k => u.searchParams.get(k); if (g('w')) pictures.push(picture(+g('id'), +g('w'), +g('h'), b)); else saved.set(u.pathname, b); s.end(); }); return; }
+    if (u.pathname === '/') {   // what the page keeps to itself is handed out as it is served
+      const b = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'), mark = 'window.estate={'; if (b.split(mark).length !== 2) throw Error('no estate object');
+      s.writeHead(200, {'content-type': 'text/html'}); s.end(b.replace(mark, 'window.estateBake={THREE,GX,GZ,CS,BX,BZ,bakeData,solidG,U,sky,far,skyT,WL,SHR,DC,SP,STAGE,WELL,DZ,pond,pool,mirrorWall,neonB,neonV,flameM,WX,TIMES,lamps,denLamps,glow,hemi,sun,GAZ};' + mark)); return;
+    }
+    fs.readFile(path.join(ROOT, u.pathname), (e, b) => { s.writeHead(e ? 404 : 200, {'content-type': types[path.extname(u.pathname) || '.html'] || 'application/octet-stream'}); s.end(b); });
+  }).listen(PORT);
   const browser = await chromium.launch({args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader']});
   const page = await (await browser.newContext({viewport: {width: 640, height: 400}, isMobile: true, hasTouch: true, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1'})).newPage();
   page.on('pageerror', e => { console.error(e.message); process.exit(1); });
   await page.addInitScript(() => { window.requestAnimationFrame = () => 0; });
   await page.route(/^https:/, r => { const m = r.request().url().match(/three@0.170.0\/(.*)/); return m ? r.fulfill({path: path.join(THREE_DIR, m[1]), contentType: 'text/javascript'}) : r.abort(); });
-  // the light map is not reachable from outside, so hand it out as the page is served
-  await page.route('http://localhost:' + PORT + '/', async r => { const b = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'), mark = 'window.estate={'; if (b.split(mark).length !== 2) throw Error('no estate object'); r.fulfill({contentType: 'text/html', body: b.replace(mark, 'window.estateBake={GX,GZ,CS,BX,BZ,bakeData,U,sky,WL,SHR,pond,pool,steam};' + mark)}); });
   await page.goto('http://localhost:' + PORT + '/');
-  await page.waitForFunction(() => window.modelsReady, null, {timeout: 90000}); await page.evaluate(() => window.modelsReady.then(() => 0));
+  await page.waitForFunction(() => window.modelsReady, null, {timeout: 90000}); await page.evaluate(() => window.modelsReady.then(() => 0)); await page.unrouteAll();   // else everything saved below would pass through here
 
-  const data = await page.evaluate(PART => {
-    const {scene, ROOMS} = estate, E = estateBake, inBox = (b, x, z) => x >= b[0] && x <= b[1] && z >= b[2] && z <= b[3];
-    const V = scene.position.constructor, v = new V(), a = new V(), n = new V(), M4 = scene.matrixWorld.constructor, N3 = scene.normalMatrix.constructor, mats = [], byMat = new Map(), images = [], byImage = new Map(), groups = new Map(), skipped = {};
-    estate.place(ROOMS.find(r => r.id === PART.start)); const start = {x: estate.me.x, y: estate.me.y, z: estate.me.z, yaw: estate.me.yaw, pitch: estate.me.pitch};
+  const data = await page.evaluate(async () => {
+    const {scene, ROOMS, SEATS, me} = estate, E = estateBake, {THREE} = E, CELL = 16;
+    const v = new THREE.Vector3(), w = new THREE.Vector3(), n = new THREE.Vector3(), mats = [], byMat = new Map(), byImage = new Map(), sends = [], skipped = {};
+    for (const o of scene.children) if (!o.isLight) o.visible = true;
     scene.updateMatrixWorld(true);
-    const image = (t, kind) => {
+
+    /* pictures */
+    const image = t => {
       if (!t?.image) return -1;
-      const key = t.source.uuid + kind + t.flipY;
+      const key = t.source.uuid + t.flipY;
       if (!byImage.has(key)) {
-        const i = t.image, c = document.createElement('canvas'), w = c.width = i.width, h = c.height = i.height, x = c.getContext('2d');
-        if (i.data) { const d = x.createImageData(w, h); d.data.set(i.data); if (t.flipY) { const u = document.createElement('canvas'); u.width = w; u.height = h; u.getContext('2d').putImageData(d, 0, 0); x.translate(0, h); x.scale(1, -1); x.drawImage(u, 0, 0); } else x.putImageData(d, 0, 0); }
-        else { if (t.flipY) { x.translate(0, h); x.scale(1, -1); } x.drawImage(i, 0, 0, w, h); }
-        byImage.set(key, images.length); images.push({kind, url: c.toDataURL('image/png')});
+        const i = t.image, c = document.createElement('canvas'), W = c.width = i.width, H = c.height = i.height, x = c.getContext('2d', {willReadFrequently: true});
+        if (t.flipY) { x.translate(0, H); x.scale(1, -1); }
+        if (i.data) { const u = document.createElement('canvas'); u.width = W; u.height = H; const g = u.getContext('2d'), d = g.createImageData(W, H); d.data.set(i.data); g.putImageData(d, 0, 0); x.drawImage(u, 0, 0); } else x.drawImage(i, 0, 0, W, H);
+        const id = byImage.size; byImage.set(key, id); sends.push(fetch(`/save/pic?id=${id}&w=${W}&h=${H}`, {method: 'POST', body: new Blob([x.getImageData(0, 0, W, H).data])}));
       }
       return byImage.get(key);
     };
+
+    /* materials: standard ones by their values, drawn ones by the kind of shader and its numbers */
+    const kindOf = u => !u ? null : u.al ? 'curtain' : u.k && u.far ? 'hills' : u.lampK && u.o ? 'falls' : u.c ? 'beam' : u.s && u.o ? 'haze' : u.uT && u.o ? 'fire' : Object.keys(u).join() === 'uT' ? 'oculus' : null;
     const material = m => {
       if (!byMat.has(m)) {
-        const lo = m.userData.lo || {}, u = m.uniforms;
-        const kind = m.isMeshStandardMaterial ? 'lit' : m.isMeshBasicMaterial ? 'glow' : u?.o && u?.dayK && u?.lampK ? 'falls' : null;
-        if (!kind) { byMat.set(m, -1); skipped[m.type + ' ' + (m.name || Object.keys(u || {}))] = 1; }
-        else { byMat.set(m, mats.length); mats.push({kind, color: m.color?.toArray() || [1, 1, 1], map: image(m.map, 'c'), normal: kind === 'lit' ? image(m.normalMap, 'n') : -1, normalScale: m.normalScale?.x ?? 1, metal: m.metalness ?? 0, rough: m.roughness ?? 1, emissive: m.emissive ? m.emissive.clone().multiplyScalar(m.emissiveIntensity).toArray() : [0, 0, 0], emissiveMap: image(m.emissiveMap, 'c'), alpha: m.alphaTest || 0, blend: m.transparent ? (m.blending === 2 ? 'add' : 'mix') : '', opacity: m.opacity, double: m.side === 2, leaf: !!lo.leaf, sway: !!lo.sway, wet: !!lo.wet, moss: !!lo.moss, offset: u?.o?.value ?? 0, peak: 1}); }
+        const lo = m.userData.lo || {}, u = m.uniforms, kind = m.isMeshStandardMaterial ? 'lit' : m.isMeshBasicMaterial ? 'glow' : kindOf(u);
+        if (!kind) { byMat.set(m, -1); skipped[m.type + ' ' + Object.keys(u || {})] = 1; }
+        else {
+          byMat.set(m, mats.length); const p = {}; for (const k in u || {}) if (typeof u[k].value === 'number' && !/uT|lampK|dayK|night|skyOn/.test(k)) p[k] = u[k].value;
+          mats.push(kind === 'lit' ? {kind, map: image(m.map), normal: image(m.normalMap), normalScale: m.normalScale.x, metal: m.metalness, rough: m.roughness, emissiveMap: image(m.emissiveMap), alpha: m.alphaTest || 0, double: m.side === 2, peak: 1, ...Object.fromEntries(['leaf', 'sway', 'wet', 'moss', 'env', 'book'].map(k => [k, !!lo[k]]))}
+            : kind === 'glow' ? {kind, map: image(m.map), flame: m === E.flameM, neon: m === E.neonB ? 1 : m === E.neonV ? 2 : 0, double: m.side === 2, peak: 1} : {kind, p, peak: 1});
+        }
       }
       return byMat.get(m);
     };
+
+    /* geometry: [vertices, normals, uvs, colours, indices], and instances where that is the smaller way to say it */
+    const groups = new Map(), sets = new Map(), points = {};
+    const group = (key, m, den) => { let q = groups.get(key); if (!q) groups.set(key, q = {m, den, p: [], n: [], t: [], c: [], i: []}); return q; };
+    const put = (q, o, W, tint, tris) => {   // adds a mesh, or the listed triangles of it, moved to its place
+      const g = o.geometry, m = o.material, mm = mats[q.m], P = g.attributes.position, G = g.attributes.normal, S = g.attributes.s, T = g.attributes.uv, C = m.vertexColors && g.attributes.color, ix = g.index, N = new THREE.Matrix3().getNormalMatrix(W), flip = W.determinant() < 0 !== (m.side === 1), own = new Map(), tx = m.map?.matrix;
+      if (m.map?.matrixAutoUpdate) m.map.updateMatrix();
+      const add = s => {
+        if (own.has(s)) return own.get(s);
+        const at = q.p.length / 3; own.set(s, at);
+        if (o.isSkinnedMesh) { o.getVertexPosition(s, v); n.fromBufferAttribute(G, s); w.fromBufferAttribute(P, s).addScaledVector(n, 1e-3 / W.getMaxScaleOnAxis()); o.applyBoneTransform(s, w); v.applyMatrix4(W); w.applyMatrix4(W); n.copy(w).sub(v).normalize(); }
+        else { v.fromBufferAttribute(P, s).applyMatrix4(W); if (G) n.fromBufferAttribute(G, s).applyMatrix3(N).normalize(); else n.set(0, 1, 0); }
+        q.p.push(v.x, v.y, v.z); q.n.push(n.x, n.y, n.z);
+        let x = T ? T.getX(s) : 0, y = T ? T.getY(s) : 0; if (mm.kind === 'oculus') { x = P.getX(s); y = P.getY(s); } if (S) x = S.getX(s); if (tx) { const e = tx.elements; [x, y] = [e[0] * x + e[3] * y + e[6], e[1] * x + e[4] * y + e[7]]; }
+        q.t.push(x, y); for (let c = 0; c < 3; c++) q.c.push((C ? C.getComponent(s, c) : 1) * tint[c]);
+        return at;
+      };
+      const all = (ix || P).count / 3;
+      for (let k = 0; k < (tris ? tris.length : all); k++) { const f = (tris ? tris[k] : k) * 3, [a, b, c] = [0, 1, 2].map(j => add(ix ? ix.getX(f + j) : f + j)); q.i.push(a, ...(flip ? [b, c] : [c, b])); }   // Godot's front is clockwise
+    };
+    const cellOf = (x, z) => Math.floor((x + 64) / CELL) * 100 + Math.floor((z + 96) / CELL);
     scene.traverse(o => {
-      if (!o.isMesh || o.isSkinnedMesh || o === E.pool || o === E.pond) return;
-      for (let p = o; p; p = p.parent) if (!p.visible && !p.isMesh) return;
-      const g = o.geometry, P = g.attributes.position, G = g.attributes.normal, T = g.attributes.uv, C = g.attributes.color, ix = g.index, m = [].concat(o.material)[0], count = ix ? ix.count : P.count;
-      if (!P || !G) return;
-      const id = material(m); if (id < 0) return;
-      const mm = mats[id], mx = m.map && m.map.matrixAutoUpdate !== false ? (m.map.updateMatrix(), m.map.matrix) : m.map?.matrix, inst = o.isInstancedMesh, W = new M4(), N = new N3();
-      if (!g.boundingSphere) g.computeBoundingSphere();
-      for (let k = 0; k < (inst ? o.count : 1); k++) {
-        W.identity(); if (inst) o.getMatrixAt(k, W); W.premultiply(o.matrixWorld); N.getNormalMatrix(W);
-        const flip = W.determinant() < 0;
-        let box = PART.box;
-        if (inst) { v.copy(g.boundingSphere.center).applyMatrix4(W); const wood = g.boundingSphere.radius * W.getMaxScaleOnAxis() > 1; if (!(inBox(wood ? PART.trees : box, v.x, v.z) || PART.also.some(b => inBox(b, v.x, v.z))) || v.y < PART.low || (v.y < 3.2 && PART.leave.some(b => inBox(b, v.x, v.z)))) continue; }
-        const col = inst && o.instanceColor ? [o.instanceColor.getX(k), o.instanceColor.getY(k), o.instanceColor.getZ(k)] : [1, 1, 1], seen = new Map();
-        for (let i = 0; i < count; i += 3) {
-          const t = [0, 1, 2].map(j => ix ? ix.getX(i + j) : i + j), ps = t.map(q => a.clone().fromBufferAttribute(P, q).applyMatrix4(W));
-          const cx = (ps[0].x + ps[1].x + ps[2].x) / 3, cy = (ps[0].y + ps[1].y + ps[2].y) / 3, cz = (ps[0].z + ps[1].z + ps[2].z) / 3;
-          if (!inst && !((inBox(box, cx, cz) || PART.shell.some(b => inBox(b, cx, cz))) && Math.max(ps[0].y, ps[1].y, ps[2].y) > PART.low && cy < PART.top)) continue;
-          // what reaches below the pool is kept apart: the mirror picture has to leave it out
-          const low = Math.min(ps[0].y, ps[1].y, ps[2].y) < E.WL - .001 && inBox([-12, 7, -17, 1], cx, cz), sx = inst ? v.x : cx, sz = inst ? v.z : cz, cell = Math.floor((sx + 48) / 16) * 100 + Math.floor((sz + 60) / 16), key = `m${id}_${cell}${low ? '_low' : ''}`;
-          let q = groups.get(key); if (!q) groups.set(key, q = {p: [], n: [], t: [], c: [], i: []});
-          let own = seen.get(q); if (!own) seen.set(q, own = new Map());
-          const at = t.map((s, j) => {
-            if (!own.has(s)) {
-              own.set(s, q.p.length / 3); q.p.push(ps[j].x, ps[j].y, ps[j].z);
-              n.fromBufferAttribute(G, s).applyMatrix3(N).normalize(); q.n.push(n.x, n.y, n.z);
-              let x = T ? T.getX(s) : 0, y = T ? T.getY(s) : 0; if (mx) { const e = mx.elements; [x, y] = [e[0] * x + e[3] * y + e[6], e[1] * x + e[4] * y + e[7]]; } q.t.push(x, y);
-              const rgb = [0, 1, 2].map(c => (C && m.vertexColors ? C.getComponent(s, c) : 1) * col[c]); q.c.push(...rgb); mm.peak = Math.max(mm.peak, ...rgb);
-            }
-            return own.get(s);
-          });
-          q.i.push(at[0], ...(flip ? [at[2], at[1]] : [at[1], at[2]]));
+      if (o.isPoints) { const u = o.material.uniforms, k = u.lampK ? 'steam' : u.dayK ? 'leaves' : u.px ? null : o.material.vertexShader.includes('*1.6;') ? 'mist' : 'fog', P = o.geometry.attributes.position, s = o.geometry.attributes.s; if (k) points[k] = Array.from({length: P.count}, (_, i) => [P.getX(i), P.getY(i), P.getZ(i), s.getX(i)]); return; }
+      if (!o.isMesh || o.material === E.pond.material || o === E.pool || o === E.mirrorWall || o.layers.mask === 2) return;
+      for (let p = o; p; p = p.parent) if (!p.visible) return;
+      const g = o.geometry, m = o.material, id = material(m); if (id < 0) return;
+      const den = !!o.userData.den, ix = g.index, P = g.attributes.position, special = !/lit|glow/.test(mats[id].kind);
+      if (o.isInstancedMesh) {
+        const l = `${g.uuid}|${id}|${den}`; let s = sets.get(l); if (!s) sets.set(l, s = {o, id, den, cells: new Map()});
+        for (let k = 0; k < o.count; k++) {
+          const W = new THREE.Matrix4(); o.getMatrixAt(k, W); W.premultiply(o.matrixWorld);
+          const c = cellOf(W.elements[12], W.elements[14]); if (!s.cells.has(c)) s.cells.set(c, []);
+          s.cells.get(c).push([W, o.instanceColor ? [0, 1, 2].map(i => o.instanceColor.array[k * 3 + i]) : [1, 1, 1]]);
         }
+        return;
       }
+      if (special || o.isSkinnedMesh) { const q = group(`${id}|${o.uuid}`, id, den); q.figure = o.isSkinnedMesh; return put(q, o, o.matrixWorld, [1, 1, 1]); }
+      const cells = new Map(), count = (ix || P).count / 3;
+      for (let k = 0; k < count; k++) { v.set(0, 0, 0); for (let j = 0; j < 3; j++) v.add(w.fromBufferAttribute(P, ix ? ix.getX(k * 3 + j) : k * 3 + j)); v.divideScalar(3).applyMatrix4(o.matrixWorld); const c = cellOf(v.x, v.z); if (!cells.has(c)) cells.set(c, []); cells.get(c).push(k); }
+      for (const [c, l] of cells) put(group(`${id}|${den}|${c}`, id, den), o, o.matrixWorld, [1, 1, 1], l);
     });
-    // where one can walk from the start, by the page's own rules
-    const [x0, x1, z0, z1] = PART.walk, S = .1, nx = Math.round((x1 - x0) / S) + 1, nz = Math.round((z1 - z0) / S) + 1, H = new Int16Array(nx * nz).fill(-32768), cell = (x, z) => [Math.round((x - x0) / S), Math.round((z - z0) / S)], q = [[...cell(start.x, start.z), start.y]];
-    H[q[0][1] * nx + q[0][0]] = Math.round(start.y * 1000);
-    while (q.length) { const [i, j, y] = q.pop(); for (const [d, e] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const I = i + d, J = j + e; if (I < 0 || J < 0 || I >= nx || J >= nz || H[J * nx + I] !== -32768) continue; const x = x0 + I * S, z = z0 + J * S; estate.setY(y); if (!estate.free(x, z)) continue; const Y = estate.floorY(x, z); if (Math.abs(Y - y) > .5) continue; H[J * nx + I] = Math.round(Y * 1000); q.push([I, J, Y]); } }
-    const b64 = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 8192) s += String.fromCharCode(...u8.subarray(i, i + 8192)); return btoa(s); };
-    const times = {}, lights = {}; scene.traverse(o => { if (o.isHemisphereLight) lights.hemi = o; if (o.isDirectionalLight) lights.sun = o; });
-    for (const t of ['day', 'dusk', 'night']) { estate.setTime(t); const U = E.U, k = (c, s = 1) => c.toArray().map(x => x * s);
-      times[t] = {sky: k(lights.hemi.color, lights.hemi.intensity), ground: k(lights.hemi.groundColor, lights.hemi.intensity), sun: k(lights.sun.color, lights.sun.intensity), lamp: k(U.lamp.value), day_in: U.dayIn.value, top: k(E.sky.top.value), hor: k(E.sky.hor.value), fog: [scene.fog.near, scene.fog.far], exposure: estate.renderer.toneMappingExposure, lamp_k: E.pool.material.uniforms.uLamp.value, day_k: {day: 1, dusk: 1.05 / 2.05, night: .42 / 2.05}[t]};
-      for (const [m, id] of byMat) if (id >= 0) { const w = mats[id]; if (w.kind === 'glow') (w.at ||= {})[t] = m.color.toArray(); else if (w.kind === 'lit') (w.shine ||= {})[t] = m.emissive.clone().multiplyScalar(m.emissiveIntensity).toArray(); } }
-    return {mats, images, start, times, skipped: Object.keys(skipped), sun_dir: E.sky.dir.value.toArray(), water: E.WL, shrine: E.SHR,
-      pool: {at: E.pool.position.toArray(), size: [8.42, 8.6]}, pond: {at: E.pond.position.toArray(), size: E.pond.scale.toArray()},
-      bake: {w: E.GX, h: E.GZ, cell: E.CS, x: E.BX, z: E.BZ, rgba: b64(new Uint8Array(E.bakeData.buffer))}, walk: {w: nx, h: nz, cell: S, x: x0, z: z0, mm: b64(new Uint8Array(H.buffer)), open: H.reduce((s, h) => s + (h !== -32768), 0)},
-      groups: [...groups].map(([name, g]) => ({name, ...g}))};
-  }, PART);
+    const shapes = new Map(), many = [];
+    for (const {o, id, den, cells} of sets.values()) for (const [c, l] of cells) {
+      const tris = (o.geometry.index || o.geometry.attributes.position).count / 3;
+      if (mats[id].book || mats[id].flame || (l.length > 3 && l.length * tris > 1500 && l.every(q => q[0].determinant() > 0))) {
+        const key = o.geometry.uuid + '|' + id; if (!shapes.has(key)) { shapes.set(key, {m: id, den, only: true, p: [], n: [], t: [], c: [], i: []}); put(shapes.get(key), o, new THREE.Matrix4(), [1, 1, 1]); }
+        many.push({shape: key, den, l});
+      } else for (const [W, tint] of l) put(group(`${id}|${den}|${c}`, id, den), o, W, tint);
+    }
+    // vertex and instance colours are kept as square roots of a share of the material's brightest, so none is above 1
+    const all = [...groups.values(), ...shapes.values()], tintPeak = {};
+    for (const q of all) for (const x of q.c) if (x > mats[q.m].peak) mats[q.m].peak = x;
+    for (const {shape, l} of many) { const m = shapes.get(shape).m; tintPeak[m] = Math.max(tintPeak[m] || 1, ...l.flatMap(q => q[1])); }
+    for (const m in tintPeak) mats[m].tintPeak = tintPeak[m];
+
+    /* world.bin: 4-byte numbers, rounded a little so that they pack well */
+    const parts = []; let at = 0; const push = a => { const l = a.length; parts.push(a); at += l; return [(at - l) * 4, l * 4]; }, round = (a, k) => Float32Array.from(a, x => Math.round(x * k) / k);
+    const pieces = [], number = new Map(); let tris = 0, drawn = 0;
+    const store = q => { const peak = mats[q.m].peak * (q.only ? 1 : mats[q.m].tintPeak || 1), n = q.p.length / 3, c = new Float32Array(n * 4); for (let i = 0; i < n; i++) { for (let k = 0; k < 3; k++) c[i * 4 + k] = Math.round(255 * Math.sqrt(Math.max(0, q.c[i * 3 + k]) / peak)) / 256 * (256 / 255); c[i * 4 + 3] = 1; } tris += q.i.length / 3; return {m: q.m, den: q.den, ...q.figure && {figure: true}, v: push(round(q.p, 2048)), n: push(round(q.n, 128)), t: push(round(q.t, 4096)), c: push(c), i: push(Int32Array.from(q.i))}; };
+    for (const [k, q] of shapes) { number.set(k, pieces.length); pieces.push({...store(q), only: true}); }
+    for (const q of groups.values()) { pieces.push(store(q)); drawn += q.i.length / 3; }
+    const crowds = many.map(({shape, den, l}) => {
+      const q = shapes.get(shape), peak = mats[q.m].tintPeak, b = new Float32Array(l.length * 16); drawn += l.length * q.i.length / 3;
+      l.forEach(([W, c], i) => { const e = W.elements; b.set([e[0], e[4], e[8], e[12], e[1], e[5], e[9], e[13], e[2], e[6], e[10], e[14], ...c.map(x => Math.sqrt(Math.max(0, x) / peak)), 1], i * 16); });
+      return {piece: number.get(shape), m: q.m, den, count: l.length, b: push(b)};
+    });
+
+    /* where one can walk from the rooms, by the page's own rules. Floors above one another go to layers */
+    const S = .1, x0 = -30, z0 = -43, nx = 712, nz = 590, NONE = -32768, layers = [], todo = [];
+    const visit = (i, j, y) => { const h = Math.round(y * 1000), k = j * nx + i; for (const l of layers) { if (l[k] === NONE) { l[k] = h; todo.push([i, j, y]); return; } if (Math.abs(l[k] - h) < 60) return; } if (layers.length > 5) throw Error('too many floors'); layers.push(new Int16Array(nx * nz).fill(NONE)); layers.at(-1)[k] = h; todo.push([i, j, y]); };
+    const rooms = ROOMS.map(r => {
+      estate.place(r); const at = [me.x, me.y, me.z, me.yaw, me.pitch], i = Math.round((me.x - x0) / S), j = Math.round((me.z - z0) / S);
+      let best = null; for (let a = -4; a < 5; a++) for (let b = -4; b < 5; b++) { const x = x0 + (i + a) * S, z = z0 + (j + b) * S; estate.setY(me.y); if (estate.free(x, z) && Math.abs(estate.floorY(x, z) - me.y) < .3 && (!best || Math.hypot(a, b) < best[0])) best = [Math.hypot(a, b), i + a, j + b, estate.floorY(x, z)]; }
+      if (!best) throw Error('nowhere to stand in ' + r.id); visit(best[1], best[2], best[3]);
+      return {id: r.id, n: r.n, name: r.name, off: !!r.off, raw: !!r.raw, rects: r.r, at};
+    });
+    while (todo.length) { const [i, j, y] = todo.pop(); for (const [d, e] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const I = i + d, J = j + e; if (I < 0 || J < 0 || I >= nx || J >= nz) continue; const x = x0 + I * S, z = z0 + J * S; estate.setY(y); if (!estate.free(x, z)) continue; const Y = estate.floorY(x, z); if (Math.abs(Y - y) < .9) visit(I, J, Y); } }
+    const bytes = u8 => { const a = new Uint8Array(Math.ceil(u8.byteLength / 4) * 4); a.set(new Uint8Array(u8.buffer, u8.byteOffset, u8.byteLength)); return push(new Int32Array(a.buffer)); };
+    const walk = {w: nx, h: nz, cell: S, x: x0, z: z0, layers: layers.map(bytes), open: layers.map(l => l.reduce((s, h) => s + (h !== NONE), 0))};
+    const bake = {w: E.GX, h: E.GZ, cell: E.CS, x: E.BX, z: E.BZ, rgba: bytes(new Uint8Array(E.bakeData.buffer)), solid: bytes(E.solidG)};
+
+    /* light, by time of day and weather */
+    const light = {}, k3 = (c, s = 1) => c.toArray().map(x => +(x * s).toFixed(5)), U = E.U;
+    for (const wx in E.WX) for (const t in E.TIMES) {
+      estate.setWeather(wx); estate.setTime(t); const W = E.WX[wx];
+      light[wx + ' ' + t] = {sky: k3(E.hemi.color, E.hemi.intensity), ground: k3(E.hemi.groundColor, E.hemi.intensity), sun: k3(E.sun.color, E.TIMES[t].sun * W.sun), sun_disc: k3(E.sky.sunC.value), lamp: k3(U.lamp.value), day_in: U.dayIn.value, zenith: k3(E.sky.top.value), horizon: k3(E.sky.hor.value), far: k3(E.far.value), night: E.sky.night.value,
+        fog: W.fog, exposure: estate.renderer.toneMappingExposure, lamp_k: E.TIMES[t].lamp, day_k: +(E.TIMES[t].hemi / 2.05).toFixed(4), sky_k: U.skyK.value, wet: U.wet.value, ripples: U.rain.value, rain: W.rain, volume: W.vol, len: W.len || .3, fall: W.fall || 1, alpha: W.a || 0, wind: W.wind || 0};
+    }
+    estate.setWeather('off'); for (const t in E.TIMES) { estate.setTime(t); for (const [m, id] of byMat) if (id >= 0) { const q = mats[id]; if (q.kind === 'glow') (q.at ||= {})[t] = k3(m.color); if (q.kind === 'lit') { q.color = k3(m.color); (q.shine ||= {})[t] = k3(m.emissive, m.emissiveIntensity); } } }
+
+    /* the photographed overcast sky, as brightness only: the time of day colours it */
+    { const i = E.skyT.value.image, W = i.width, H = i.height, d = new Uint8ClampedArray(W * H * 4), half = THREE.DataUtils.fromHalfFloat; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const f = (y * W + x) * 4, a = i.data, g = q => a instanceof Uint16Array ? half(a[q]) : a[q], l = (g(f) * .2126 + g(f + 1) * .7152 + g(f + 2) * .0722) * .83, r = E.skyT.value.flipY ? y : y, o = (r * W + x) * 4; d[o] = d[o + 1] = d[o + 2] = 255 * Math.sqrt(Math.min(1, l / 2)); d[o + 3] = 255; }
+      const id = byImage.size; byImage.set('sky', id); sends.push(fetch(`/save/pic?id=${id}&w=${W}&h=${H}`, {method: 'POST', body: new Blob([d])})); }
+    const body = new Uint8Array(at * 4); { let o = 0; for (const a of parts) { body.set(new Uint8Array(a.buffer, a.byteOffset, a.byteLength), o); o += a.byteLength; } }
+    await Promise.all([...sends, fetch('/save/world', {method: 'POST', body: new Blob([body])})]);
+    const put3 = (o, turn) => ({at: o.position.toArray(), turn}), waters = []; scene.traverse(o => { if (o.isMesh && o.material === E.pond.material) waters.push({at: o.position.toArray(), size: o === E.pond ? [8.2, 4.9] : [.84, .84]}); });
+    return {size: body.length, sky: byImage.get('sky'), sky_flip: E.skyT.value.flipY, mats, pieces, crowds, points, walk, bake, light, rooms, waters, pool: {...put3(E.pool), size: [8.42, 8.6]}, mirror: {...put3(E.mirrorWall), size: [4.1, 2.62]},
+      seats: SEATS.map(s => ({at: [s.x, s.y, s.z], to: s.to, den: !!s.den})), lamps: [...E.lamps.map(l => [l, false]), ...E.denLamps.map(l => [l, true])].map(([l, den]) => ({at: [l.x, l.y, l.z], i: l.i, c: k3(new THREE.Color(l.c || 0xffbd84)), fire: !!l.fire, den, cell: l.cell ?? -1})),
+      sun_dir: E.sky.dir.value.toArray(), shrine: [E.SHR[0], E.SHR[2], E.SHR[1]], hall: E.DC, water: E.WL, stats: {tris, drawn, pieces: pieces.length, crowds: crowds.length, skipped: Object.keys(skipped)}};
+  });
   await browser.close(); server.close();
 
-  fs.rmSync(path.join(OUT, 'tex'), {recursive: true, force: true}); fs.mkdirSync(path.join(OUT, 'tex'), {recursive: true});
-  const files = await Promise.all(data.images.map(async ({url}, i) => {
-    const s = sharp(Buffer.from(url.split(',')[1], 'base64')), {isOpaque} = await s.stats(), name = `${String(i).padStart(2, '0')}.${isOpaque ? 'jpg' : 'png'}`;
-    await (isOpaque ? s.removeAlpha().jpeg({quality: 88}) : s.png({compressionLevel: 9})).toFile(path.join(OUT, 'tex', name)); return name;
-  }));
-  for (const m of data.mats) for (const k of ['map', 'normal', 'emissiveMap']) m[k] = m[k] < 0 ? '' : files[m[k]];
-
-  const {Document, NodeIO} = require('@gltf-transform/core'), doc = new Document(), buffer = doc.createBuffer(), scene = doc.createScene('bathhouse');
-  let tris = 0;
-  for (const g of data.groups) {
-    const peak = data.mats[+g.name.match(/^m(\d+)/)[1]].peak, acc = (type, array) => doc.createAccessor().setType(type).setArray(array).setBuffer(buffer), n = g.p.length / 3, rgba = new Uint8Array(n * 4);
-    // vertex colours are kept in 8 bits, as square roots so that the dark ones stay smooth; what goes beyond 1 is in the material's peak
-    for (let i = 0; i < n; i++) { for (let c = 0; c < 3; c++) rgba[i * 4 + c] = Math.round(255 * Math.sqrt(Math.max(0, g.c[i * 3 + c]) / peak)); rgba[i * 4 + 3] = 255; }
-    tris += g.i.length / 3;
-    const prim = doc.createPrimitive().setAttribute('POSITION', acc('VEC3', new Float32Array(g.p))).setAttribute('NORMAL', acc('VEC3', new Float32Array(g.n))).setAttribute('TEXCOORD_0', acc('VEC2', new Float32Array(g.t))).setAttribute('COLOR_0', acc('VEC4', rgba).setNormalized(true)).setIndices(acc('SCALAR', n < 65535 ? new Uint16Array(g.i) : new Uint32Array(g.i)));
-    scene.addChild(doc.createNode(g.name).setMesh(doc.createMesh(g.name).addPrimitive(prim)));
-  }
-  await new NodeIO().write(path.join(OUT, 'bathhouse.glb'), doc);
-  const meshes = data.groups.length; delete data.groups; delete data.images;
-  fs.writeFileSync(path.join(OUT, 'estate.json'), JSON.stringify(data));
-  console.log({meshes, tris, materials: data.mats.length, textures: files.length, walkable: data.walk.open, skipped: data.skipped, glbMB: +(fs.statSync(path.join(OUT, 'bathhouse.glb')).size / 1e6).toFixed(1)});
+  const files = []; fs.mkdirSync(path.join(OUT, 'tex'), {recursive: true}); const keep = new Set();
+  for (const [id, file, bytes] of await Promise.all(pictures)) { files[id] = file; keep.add(file); const to = path.join(OUT, 'tex', file); if (!fs.existsSync(to)) fs.writeFileSync(to, bytes); }
+  for (const f of fs.readdirSync(path.join(OUT, 'tex'))) if (/\.(jpg|png)$/.test(f) && !keep.has(f)) fs.rmSync(path.join(OUT, 'tex', f));
+  for (const m of data.mats) for (const k of ['map', 'normal', 'emissiveMap']) if (k in m) m[k] = m[k] < 0 ? '' : files[m[k]];
+  data.sky = files[data.sky];
+  const bin = zlib.gzipSync(saved.get('/save/world'), {level: 9}); if (saved.get('/save/world').length !== data.size) throw Error('world.bin was cut short');
+  fs.writeFileSync(path.join(OUT, 'world.bin'), bin);
+  const {stats} = data; delete data.stats; fs.writeFileSync(path.join(OUT, 'estate.json'), JSON.stringify(data));
+  const kinds = {}; for (const m of data.mats) kinds[m.kind] = (kinds[m.kind] || 0) + 1;
+  console.log({...stats, materials: kinds, textures: keep.size, floors: data.walk.open, rawMB: +(data.size / 1e6).toFixed(1), binMB: +(bin.length / 1e6).toFixed(1)});
 })().catch(e => { console.error(e); process.exit(1); });
