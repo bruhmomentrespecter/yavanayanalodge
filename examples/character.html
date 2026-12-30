@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Character systems</title>
+<style>
+body{margin:0;overflow:hidden;background:#20262b;color:#eef2f3;font:15px/1.4 system-ui,sans-serif}
+canvas{display:block;touch-action:none}
+#ui{position:fixed;left:0;right:0;bottom:0;padding:12px max(12px,env(safe-area-inset-left)) calc(12px + env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:#20262be0}
+button{font:inherit;min-height:44px;padding:0 14px;border:1px solid #6d7b83;border-radius:8px;background:#303a41;color:inherit}
+button[aria-pressed=true]{background:#d9e4e8;color:#1b2125}
+label{display:flex;align-items:center;gap:8px;min-height:44px}
+#say{position:fixed;left:12px;top:12px;margin:0}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head><body>
+<canvas id="view" aria-label="Two jointed figures facing each other"></canvas><p id="say" aria-live="polite"></p>
+<div id="ui">
+<button data-do="walk">Walk</button><button data-do="shake">Shake hands</button><button data-do="hood">Pull hood</button><button data-do="cup">Take ball</button><button data-do="wave">Wave</button>
+<label>Wind <input id="wind" type="range" min="0" max="2" step=".05" value=".5"></label>
+</div>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {CharacterRig, HandIK, Clasp, ClipLayer, SecondarySpring, CorrectiveMorphs, MorphPull, breathe, flutter, gusts} from '../js/character/index.js';
+import {placeholder} from './placeholder.js';
+
+const canvas = document.getElementById('view'), renderer = new THREE.WebGLRenderer({canvas, antialias: true}), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(40, 1, .05, 50);
+renderer.shadowMap.enabled = true; renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+scene.background = new THREE.Color(0x39444b);
+const sun = new THREE.DirectionalLight(0xfff0dd, 3); sun.position.set(2, 4, 2.5); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, {left: -2, right: 2, top: 2, bottom: -2}); scene.add(sun, new THREE.HemisphereLight(0xcfe0ea, 0x4a4038, 1.6));
+const ground = new THREE.Mesh(new THREE.CircleGeometry(6, 48).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({color: 0x59636a})); ground.receiveShadow = true; scene.add(ground);
+camera.position.set(2.3, 1.7, 1.9);
+const orbit = new OrbitControls(camera, canvas); orbit.target.set(0, 1.05, 0);
+
+const wind = {value: .5}, say = t => { document.getElementById('say').textContent = t; };
+/** Everything one character needs. For an imported model only the names change. */
+function character(seed, colours) {
+  const figure = placeholder(colours), rig = new CharacterRig(figure.scene, figure.animations);
+  scene.add(figure.scene);
+  rig.poses.define({idle: {clip: 'Idle'}, walk: {clip: 'Walk'}, sit: {}}).go('idle');   // sit has no clip yet
+  rig.poses.layer('breath', breathe({bones: ['Spine', 'Chest'], degrees: 1.5}));
+  const wave = rig.add(new ClipLayer(rig, figure.animations.find(c => c.name === 'Wave'), {bones: ['UpperArm.L']})); wave.influence = 0;
+  const arm = side => rig.add(new HandIK(rig, {side, upper: 'UpperArm.' + side, lower: 'LowerArm.' + side, hand: 'Hand.' + side, palm: [0, -.07, .02]}));
+  const right = arm('R'), left = arm('L');
+  const springs = rig.add(new SecondarySpring(rig, [
+    {root: 'Braid.001', stiffness: .6, drag: .25, gravity: .8},                                        // free, blown about
+    {root: 'Strap.001', anchor: true, stiffness: 2.5, drag: .15, gravity: .5, limit: 30}],             // fixed to the hip, rattles
+    {colliders: [{bone: 'Head', radius: .13, offset: [0, .05, 0]}, {bone: 'Chest', radius: .14, offset: [0, .05, 0]}, {bone: 'UpperLeg.L', radius: .08, offset: [0, 0, 0], to: [0, -.4, 0]}]}));
+  const blow = gusts({direction: [.4, 0, -1], seed}); springs.wind = dt => blow(dt).multiplyScalar(wind.value * 1.6);
+  rig.add(new CorrectiveMorphs(rig));
+
+  // the hood: two nodes on the head bone mark where its rim is when up and when down; a hand on the handle pulls between them
+  const mark = (...at) => { const o = new THREE.Object3D(); o.position.set(...at); rig.attach(o, 'Head'); return o; };
+  const up = mark(-.1, .24, .05), down = mark(-.14, .06, -.2), handle = mark(-.1, .24, .05), hood = new MorphPull({start: up, end: down, rate: 6});
+  rig.morphs.drive('Hood_Down', hood.input);
+  // the wind moves the same hood with no hand near it, and less once it lies on the shoulders
+  rig.morphs.drive('Hood_Flutter', flutter({strength: () => wind.value * (1 - hood.value), speed: 6, seed}));
+  return {rig, right, left, wave, hood, handle, up, down};
+}
+const one = character(1, {}), two = character(4, {colour: 0xa08f7c, hood: 0x3e5560});
+one.rig.root.position.z = -.42; two.rig.root.position.z = .42; two.rig.root.rotation.y = Math.PI;
+
+const ball = new THREE.Mesh(new THREE.SphereGeometry(.045, 24, 16), new THREE.MeshStandardMaterial({color: 0xd2552d})); ball.position.set(.45, 1.05, -.15); ball.castShadow = true; scene.add(ball);
+const shake = new Clasp(one.right, two.right, {shake: .035, drop: .32}), pull = {t: -1};
+const does = {
+  walk: on => { for (const c of [one, two]) c.rig.poses.go(on ? 'walk' : 'idle'); },
+  shake: on => { if (on) { if (!shake.start()) say('Too far apart'); } else shake.stop(); },
+  hood: on => { pull.t = 0; pull.to = on ? 1 : 0; one.handle.position.copy(on ? one.up.position : one.down.position); if (!one.left.reach(one.handle, {matchTurn: false, onLock: () => one.hood.grab(one.left.palm), onRelease: () => one.hood.release()})) say('Out of reach'); },
+  cup: on => { if (on) one.left.reach(ball, {carry: true, matchTurn: false}); else one.left.release(); },
+  wave: on => { two.waving = on; },
+};
+document.getElementById('ui').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', on); say(''); does[b.dataset.do](on); });
+document.getElementById('wind').oninput = e => { wind.value = +e.target.value; };
+
+function tick(dt) {
+  // the hand has hold of the handle: carry it across, then let go
+  if (pull.t >= 0 && one.hood.hand) { pull.t = Math.min(1, pull.t + dt / .8); one.handle.position.lerpVectors(one.up.position, one.down.position, pull.to ? pull.t : 1 - pull.t); if (pull.t >= 1) { pull.t = -1; one.left.release(); } }
+  two.wave.influence += ((two.waving ? 1 : 0) - two.wave.influence) * (1 - Math.exp(-8 * dt)); if (two.wave.influence < .001) two.wave.influence = 0;
+  shake.update(dt);
+  one.rig.update(dt); two.rig.update(dt);
+}
+const size = () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.fov = camera.aspect < 1 ? 58 : 40; camera.updateProjectionMatrix(); };
+addEventListener('resize', size); size();
+let last = 0;
+const loop = now => { const dt = Math.min(.05, (now - last) / 1000 || 0); last = now; tick(dt); orbit.update(); renderer.render(scene, camera); };
+renderer.setAnimationLoop(loop);
+window.demo = {one, two, does, shake, tick, wind, stop: () => renderer.setAnimationLoop(null), draw: () => renderer.render(scene, camera), camera, ball};
+</script></body></html>
