@@ -5,3 +5,6 @@ android/
 *.aab
 *.idsig
 *.keystore
+
+# made by Godot from the generated pictures
+estate/world/tex/*.import

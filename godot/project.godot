@@ -39,3 +39,82 @@ pointing/emulate_mouse_from_touch=true
 renderer/rendering_method="mobile"
 textures/vram_compression/import_etc2_astc=true
 anti_aliasing/quality/msaa_3d=1
+
+[shader_globals]
+
+sky_light={
+"type": "vec3",
+"value": Vector3(1.38, 1.51, 1.57)
+}
+ground_light={
+"type": "vec3",
+"value": Vector3(0.33, 0.35, 0.26)
+}
+sun_light={
+"type": "vec3",
+"value": Vector3(0.59, 0.61, 0.57)
+}
+sun_disc={
+"type": "vec3",
+"value": Vector3(0.79, 0.81, 0.76)
+}
+lamp={
+"type": "vec3",
+"value": Vector3(2.45, 1.35, 0.68)
+}
+zenith={
+"type": "vec3",
+"value": Vector3(0.26, 0.31, 0.34)
+}
+horizon={
+"type": "vec3",
+"value": Vector3(0.46, 0.51, 0.52)
+}
+far_hills={
+"type": "vec3",
+"value": Vector3(0.06, 0.09, 0.08)
+}
+spot_a={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+spot_b={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+spot_a_color={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+spot_b_color={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+day_in={
+"type": "float",
+"value": 1.15
+}
+lamp_k={
+"type": "float",
+"value": 1.4
+}
+day_k={
+"type": "float",
+"value": 1.0
+}
+sky_k={
+"type": "float",
+"value": 1.0
+}
+night={
+"type": "float",
+"value": 0.0
+}
+wetness={
+"type": "float",
+"value": 0.0
+}
+ripples={
+"type": "float",
+"value": 0.0
+}

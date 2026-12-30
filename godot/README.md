@@ -2,14 +2,29 @@
 
 A Godot 4.8 project, Mobile renderer. Import `project.godot` and press F5.
 
-It holds a trial so far: the bathhouse, its pool and the garden in front.
+WASD walks, drag looks, Shift runs, F sits, C crouches, Z zooms, T talks, 0 to 9 jump to a room, Tab opens the menu. On a touch screen the left thumb walks and the right thumb looks.
 
-- `main.gd`: puts it together, with test buttons and a frame counter
+- `main.gd`: puts everything together
 - `estate/estate_scene.gd`: geometry, materials, light and sky
-- `estate/pool_mirror.gd`: the reflection
-- `estate/walker.gd`, `touch_stick.gd`: walking by touch or keyboard
-- `character/`: the character systems, not used in the trial yet
+- `estate/estate_map.gd`: where one can stand, what is under a roof, which room is where
+- `estate/walker.gd`, `touch_stick.gd`: walking, sitting, crouching, zoom
+- `estate/plane_mirror.gd`: the pool and the show room's mirror
+- `estate/near_lamps.gd`: the light of the two nearest lamps
+- `estate/estate_weather.gd`: rain, its sound, mist
+- `hud/`: menu, floor plan, buttons, talk
+- `folk/`: the characters. Edit `characters.json` and the pictures as `assets/characters/README.md` explains
+- `character/`: the character systems for rigged 3D models, ready for use but not attached to anything yet
 
-**`estate/bathhouse.glb`, `estate.json` and `tex/` are generated** from the web page by `tools/export-godot.cjs`. Do not edit them by hand: the next export replaces them.
+**`estate/world/` is generated** from the web page by `tools/export-godot.cjs`. Do not edit it by hand: the next export replaces it.
 
-The light is not made of lamps. It is the web page's own light map, read by `estate_light.gdshaderinc`, which costs a phone very little. Things added later that use Godot's ordinary materials will need a lamp, or that shader.
+## Your own model
+
+Put it in the project as `figure/figure.glb`. It takes the place of the bowing figure in the garden living room. Pose it in Godot's own editor.
+
+## Light
+
+The estate's light is the web page's own light map, read by the shaders in `estate/shaders/`, which costs a phone very little. Things with Godot's ordinary materials get a simple light that follows the room and the hour.
+
+## Export
+
+`estate/world/world.bin` is not a file type Godot knows, so an export needs `*.bin` in its list of extra files.
