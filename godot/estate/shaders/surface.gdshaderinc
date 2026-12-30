@@ -9,6 +9,7 @@ uniform sampler2D emissive_map : source_color, repeat_enable, filter_linear_mipm
 uniform vec3 tint = vec3(1.0);
 uniform vec3 emissive = vec3(0.0);
 uniform float normal_scale = 0.0;   // 0: no normal map
+uniform float bump = 0.0;           // or the picture itself says how high things stand
 uniform float metal = 0.0;
 uniform float wet = 0.0;            // stone that always looks damp
 uniform float moss = 0.0;
@@ -121,6 +122,16 @@ void fragment() {
 		vec3 m = texture(normal_map, UV).xyz * 2.0 - 1.0;
 		n = normalize((t * m.x + b * m.y) * s * normal_scale + n * m.z);
 	}
+	if (bump > 0.0) {
+		vec3 px = dFdx(w_pos);
+		vec3 py = dFdy(w_pos);
+		vec3 r1 = cross(py, n);
+		vec3 r2 = cross(n, px);
+		float det = dot(px, r1);
+		float rise_x = (texture(albedo_map, UV + dFdx(UV)).r - tex.r) * bump;
+		float rise_y = (texture(albedo_map, UV + dFdy(UV)).r - tex.r) * bump;
+		n = normalize(abs(det) * n - sign(det) * (rise_x * r1 + rise_y * r2));
+	}
 	float dull = rough;
 	vec3 c = tex.rgb * tint * COLOR.rgb * COLOR.rgb;
 #ifdef BOOK
@@ -155,6 +166,9 @@ void fragment() {
 	}
 	if (dull < 0.72) {
 		shine += gleam_at(w_pos, n, v, dull, spot_a, spot_a_color) + gleam_at(w_pos, n, v, dull, spot_b, spot_b_color);
+		if (spot_c_color.r + spot_d_color.r > 0.0) {
+			shine += gleam_at(w_pos, n, v, dull, spot_c, spot_c_color) + gleam_at(w_pos, n, v, dull, spot_d, spot_d_color);
+		}
 	}
 	ALBEDO = min(c * e * PI_INV * (1.0 - 0.5 * metal) + shine, vec3(6.0));
 }

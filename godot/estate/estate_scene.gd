@@ -4,7 +4,6 @@ extends Node3D
 ## tools/export-godot.cjs writes both.
 
 const FOLDER := "res://estate/"
-const WORLD := FOLDER + "world/"
 const SHADERS := FOLDER + "shaders/"
 ## Your own model, if there is one, takes the place of the bowing figure in the garden living room.
 const FIGURE := "res://figure/figure.glb"
@@ -17,6 +16,8 @@ const GLOBALS := {
 	"day_in": "day_in", "lamp_k": "lamp_k", "day_k": "day_k", "sky_k": "sky_k", "night": "night", "wetness": "wet", "ripples": "ripples",
 }
 
+## The lighter estate, made for phones. The other has sharper pictures, more plants and rounder shapes.
+var light_version := OS.has_feature("mobile")
 var data: Dictionary = {}
 var map: EstateMap
 var environment := Environment.new()
@@ -25,6 +26,7 @@ var wall_mirror: MeshInstance3D
 ## The light of the present hour and weather, as in estate.json.
 var hour: Dictionary = {}
 
+var _world := FOLDER + "world/"
 var _raw: PackedByteArray
 var _materials: Array[ShaderMaterial] = []
 var _pieces: Array[ArrayMesh] = []
@@ -38,8 +40,10 @@ var _deep := false
 
 ## Returns what went wrong, or nothing.
 func build() -> String:
-	var json := load(WORLD + "estate.json") as JSON
-	var packed := FileAccess.get_file_as_bytes(WORLD + "world.bin")
+	if not light_version and FileAccess.file_exists(FOLDER + "world_pc/world.bin"):
+		_world = FOLDER + "world_pc/"
+	var json := load(_world + "estate.json") as JSON
+	var packed := FileAccess.get_file_as_bytes(_world + "world.bin")
 	if json == null or packed.is_empty():
 		return "estate/world is missing or was not imported"
 	data = json.data
@@ -165,6 +169,7 @@ func _material(info: Dictionary) -> ShaderMaterial:
 		material.set_shader_parameter("normal_scale", float(info.normalScale))
 	if info.emissiveMap != "":
 		material.set_shader_parameter("emissive_map", _texture(info.emissiveMap))
+	material.set_shader_parameter("bump", float(info.get("bump", 0.0)))
 	material.set_shader_parameter("cut", float(info.alpha))
 	material.set_shader_parameter("metal", float(info.metal))
 	material.set_shader_parameter("rough", float(info.rough))
@@ -175,7 +180,7 @@ func _material(info: Dictionary) -> ShaderMaterial:
 
 
 func _texture(file: String) -> Texture2D:
-	return load(WORLD + "tex/" + file) as Texture2D
+	return load(_world + "tex/" + file) as Texture2D
 
 
 func _part(where: Array) -> PackedByteArray:

@@ -14,6 +14,10 @@ global uniform vec3 spot_a;
 global uniform vec3 spot_b;
 global uniform vec3 spot_a_color;
 global uniform vec3 spot_b_color;
+global uniform vec3 spot_c;          // two more, on a PC only
+global uniform vec3 spot_d;
+global uniform vec3 spot_c_color;
+global uniform vec3 spot_d_color;
 
 uniform sampler2D bake : repeat_disable, filter_linear;
 uniform vec4 bake_rect = vec4(-30.0, -44.0, 72.0, 62.0);   // corner x, z and size, in metres
@@ -98,5 +102,9 @@ vec3 light_at(vec3 at, vec3 n) {
 	} else {
 		e += sun_light * max(dot(n, sun_dir), 0.0) * (1.0 - inside) * open;
 	}
-	return e + spot_at(at, n, spot_a, spot_a_color) + spot_at(at, n, spot_b, spot_b_color);
+	e += spot_at(at, n, spot_a, spot_a_color) + spot_at(at, n, spot_b, spot_b_color);
+	if (spot_c_color.r + spot_d_color.r > 0.0) {
+		e += spot_at(at, n, spot_c, spot_c_color) + spot_at(at, n, spot_d, spot_d_color);
+	}
+	return e;
 }

@@ -1,9 +1,9 @@
 /* Exports the estate from index.html for the Godot project.
-     node tools/export-godot.cjs            (needs playwright, sharp and three@0.170.0 in NODE_PATH, or THREE_DIR for the last)
-   Writes godot/estate/world/: estate.json (materials, light, rooms, seats and where each piece of geometry lies in world.bin),
+     node tools/export-godot.cjs [pc]       (needs playwright, sharp and three@0.170.0 in NODE_PATH, or THREE_DIR for the last)
+   Without pc it takes the page's phone version and writes godot/estate/world/; with pc the full one, to godot/estate/world_pc/: estate.json (materials, light, rooms, seats and where each piece of geometry lies in world.bin),
    world.bin (gzip: geometry, light map, walking layers) and tex/. */
 const fs = require('fs'), path = require('path'), http = require('http'), zlib = require('zlib'), crypto = require('crypto'), {chromium} = require('playwright'), sharp = require('sharp');
-const ROOT = path.join(__dirname, '..'), OUT = path.join(ROOT, 'godot/estate/world'), THREE_DIR = process.env.THREE_DIR || path.dirname(require.resolve('three/package.json')), PORT = 9555;
+const ROOT = path.join(__dirname, '..'), PC = process.argv[2] === 'pc', OUT = path.join(ROOT, PC ? 'godot/estate/world_pc' : 'godot/estate/world'), THREE_DIR = process.env.THREE_DIR || path.dirname(require.resolve('three/package.json')), PORT = PC ? 9556 : 9555;
 
 (async () => {
   const types = {'.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json'}, saved = new Map(), pictures = [];
@@ -24,7 +24,7 @@ const ROOT = path.join(__dirname, '..'), OUT = path.join(ROOT, 'godot/estate/wor
     fs.readFile(path.join(ROOT, u.pathname), (e, b) => { s.writeHead(e ? 404 : 200, {'content-type': types[path.extname(u.pathname) || '.html'] || 'application/octet-stream'}); s.end(b); });
   }).listen(PORT);
   const browser = await chromium.launch({args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader']});
-  const page = await (await browser.newContext({viewport: {width: 640, height: 400}, isMobile: true, hasTouch: true, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1'})).newPage();
+  const page = await (await browser.newContext(PC ? {viewport: {width: 640, height: 400}} : {viewport: {width: 640, height: 400}, isMobile: true, hasTouch: true, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1'})).newPage();
   page.on('pageerror', e => { console.error(e.message); process.exit(1); });
   await page.addInitScript(() => { window.requestAnimationFrame = () => 0; });
   await page.route(/^https:/, r => { const m = r.request().url().match(/three@0.170.0\/(.*)/); return m ? r.fulfill({path: path.join(THREE_DIR, m[1]), contentType: 'text/javascript'}) : r.abort(); });
@@ -65,7 +65,7 @@ const ROOT = path.join(__dirname, '..'), OUT = path.join(ROOT, 'godot/estate/wor
         if (!kind) { byMat.set(m, -1); skipped[m.type + ' ' + Object.keys(u || {})] = 1; }
         else {
           byMat.set(m, mats.length); const p = {}; for (const k in u || {}) if (typeof u[k].value === 'number' && !/uT|lampK|dayK|night|skyOn/.test(k)) p[k === 's' ? 'grain' : k] = u[k].value;
-          mats.push(kind === 'lit' ? {kind, map: image(m.map), normal: image(m.normalMap), normalScale: m.normalScale.x, metal: m.metalness, rough: m.roughness * dullness(m.roughnessMap), emissiveMap: image(m.emissiveMap), alpha: m.alphaTest || 0, double: m.side === 2, peak: 1, ...Object.fromEntries(['leaf', 'sway', 'wet', 'moss', 'env', 'book'].map(k => [k, !!lo[k]]))}
+          mats.push(kind === 'lit' ? {kind, map: image(m.map), normal: image(m.normalMap), normalScale: m.normalScale.x, bump: m.bumpMap && !m.normalMap ? (m.bumpMap === m.map ? m.bumpScale : NaN) : 0, metal: m.metalness, rough: m.roughness * dullness(m.roughnessMap), emissiveMap: image(m.emissiveMap), alpha: m.alphaTest || 0, double: m.side === 2, peak: 1, ...Object.fromEntries(['leaf', 'sway', 'wet', 'moss', 'env', 'book'].map(k => [k, !!lo[k]]))}
             : kind === 'glow' ? {kind, map: image(m.map), flame: m === E.flameM, neon: m === E.neonB ? 1 : m === E.neonV ? 2 : 0, double: m.side === 2, peak: 1} : {kind, p, peak: 1});
         }
       }
@@ -178,6 +178,7 @@ const ROOT = path.join(__dirname, '..'), OUT = path.join(ROOT, 'godot/estate/wor
   for (const f of fs.readdirSync(path.join(OUT, 'tex'))) if (/\.(jpg|png)$/.test(f) && !keep.has(f)) fs.rmSync(path.join(OUT, 'tex', f));
   for (const m of data.mats) for (const k of ['map', 'normal', 'emissiveMap']) if (k in m) m[k] = m[k] < 0 ? '' : files[m[k]];
   data.sky = files[data.sky];
+  if (data.mats.some(m => m.bump === null)) throw Error('a bump picture of its own is not exported yet');
   const bin = zlib.gzipSync(saved.get('/save/world'), {level: 9}); if (saved.get('/save/world').length !== data.size) throw Error('world.bin was cut short');
   fs.writeFileSync(path.join(OUT, 'world.bin'), bin);
   const {stats} = data; delete data.stats; fs.writeFileSync(path.join(OUT, 'estate.json'), JSON.stringify(data));
