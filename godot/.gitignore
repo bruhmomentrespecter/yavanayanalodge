@@ -8,3 +8,4 @@ android/
 
 # made by Godot from the generated pictures
 estate/world/tex/*.import
+estate/world_pc/tex/*.import

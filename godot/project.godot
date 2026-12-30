@@ -118,3 +118,19 @@ ripples={
 "type": "float",
 "value": 0.0
 }
+spot_c={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+spot_d={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+spot_c_color={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+spot_d_color={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}

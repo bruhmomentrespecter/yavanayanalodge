@@ -15,7 +15,9 @@ WASD walks, drag looks, Shift runs, F sits, C crouches, Z zooms, T talks, 0 to 9
 - `folk/`: the characters. Edit `characters.json` and the pictures as `assets/characters/README.md` explains
 - `character/`: the character systems for rigged 3D models, ready for use but not attached to anything yet
 
-**`estate/world/` is generated** from the web page by `tools/export-godot.cjs`. Do not edit it by hand: the next export replaces it.
+**`estate/world/` and `estate/world_pc/` are generated** from the web page by `tools/export-godot.cjs`. Do not edit them by hand: the next export replaces them.
+
+There are two versions of the estate. Phones get `world/`; a PC gets `world_pc/`, with sharper pictures, more plants, rounder shapes and four nearby lamps instead of two. To see the phone's on a PC, click the `Main` node in `main.tscn` and tick **Phone Version** in the Inspector.
 
 ## Your own model
 
@@ -27,4 +29,4 @@ The estate's light is the web page's own light map, read by the shaders in `esta
 
 ## Export
 
-`estate/world/world.bin` is not a file type Godot knows, so an export needs `*.bin` in its list of extra files.
+`estate/world/world.bin` is not a file type Godot knows, so an export needs `*.bin` in its list of extra files. For a phone, leave out `estate/world_pc/*`.

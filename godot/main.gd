@@ -4,6 +4,9 @@ extends Node3D
 
 const START := "entrance"
 
+## Shows the lighter estate that a phone gets. Tick it in the Inspector to see that one on a PC.
+@export var phone_version := false
+
 var estate := EstateScene.new()
 var walker := Walker.new()
 var weather := EstateWeather.new()
@@ -27,6 +30,8 @@ func _ready() -> void:
 	# let the first picture through before the long work
 	await get_tree().process_frame
 	await get_tree().process_frame
+	if phone_version:
+		estate.light_version = true
 	add_child(estate)
 	var trouble := estate.build()
 	if trouble != "":
