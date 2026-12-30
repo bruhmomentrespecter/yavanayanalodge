@@ -57,7 +57,7 @@ const ROOT = path.join(__dirname, '..'), OUT = path.join(ROOT, 'godot/estate/wor
         const lo = m.userData.lo || {}, u = m.uniforms, kind = m.isMeshStandardMaterial ? 'lit' : m.isMeshBasicMaterial ? 'glow' : kindOf(u);
         if (!kind) { byMat.set(m, -1); skipped[m.type + ' ' + Object.keys(u || {})] = 1; }
         else {
-          byMat.set(m, mats.length); const p = {}; for (const k in u || {}) if (typeof u[k].value === 'number' && !/uT|lampK|dayK|night|skyOn/.test(k)) p[k] = u[k].value;
+          byMat.set(m, mats.length); const p = {}; for (const k in u || {}) if (typeof u[k].value === 'number' && !/uT|lampK|dayK|night|skyOn/.test(k)) p[k === 's' ? 'grain' : k] = u[k].value;
           mats.push(kind === 'lit' ? {kind, map: image(m.map), normal: image(m.normalMap), normalScale: m.normalScale.x, metal: m.metalness, rough: m.roughness, emissiveMap: image(m.emissiveMap), alpha: m.alphaTest || 0, double: m.side === 2, peak: 1, ...Object.fromEntries(['leaf', 'sway', 'wet', 'moss', 'env', 'book'].map(k => [k, !!lo[k]]))}
             : kind === 'glow' ? {kind, map: image(m.map), flame: m === E.flameM, neon: m === E.neonB ? 1 : m === E.neonV ? 2 : 0, double: m.side === 2, peak: 1} : {kind, p, peak: 1});
         }
