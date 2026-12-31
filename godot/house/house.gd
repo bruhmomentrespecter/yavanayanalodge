@@ -21,6 +21,7 @@ var map: EstateMap
 var hour: Hour
 
 var _deep := false
+var _reflected := Vector3.ZERO
 
 
 ## Physics has to have run once, or the floor is not there yet.
@@ -63,7 +64,12 @@ func is_deep() -> bool:
 func light_ordinary(at: Vector3) -> void:
 	var roofed := map.under_roof(at.x, at.z) or _deep
 	var day := 0.0 if _deep else map.daylight(at.x, at.z)
-	environment.ambient_light_color = Hour.paint(hour.sky * (0.3 + 0.6 * day) + hour.lantern * (0.22 if roofed else 0.0))
+	var light := hour.sky * (0.3 + 0.6 * day) + hour.lantern * (0.22 if roofed else 0.0)
+	environment.ambient_light_color = Hour.paint(light)
+	# metal shows only what it reflects, so the room's light is reflected too; redrawn only when it has really changed
+	if light.distance_to(_reflected) > 0.06 * light.length():
+		_reflected = light
+		(environment.sky.sky_material as ShaderMaterial).set_shader_parameter(&"room_light", light)
 	sun.light_energy = 0.0 if roofed else 0.35 * hour.sun.x
 
 
