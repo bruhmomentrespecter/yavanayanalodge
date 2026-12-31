@@ -48,7 +48,7 @@ func floor_at(x: float, z: float, y: float, most := 1.05) -> float:
 
 
 ## Nobody can walk where a thing stands, nor closer to it than half a person's width. Corners in groups of four, x and z.
-func take_ground(corners: PackedVector2Array, y: float) -> void:
+func take_ground(corners: PackedVector2Array, y: float, reach := STOREY) -> void:
 	var cell := float(_walk.cell)
 	var wide := int(_walk.w)
 	for k in range(0, corners.size() - 3, 4):
@@ -68,7 +68,7 @@ func take_ground(corners: PackedVector2Array, y: float) -> void:
 				for i in range(from_i, to_i + 1):
 					var at := (j * wide + i) * 2
 					var h := layer.decode_s16(at)
-					if h != BLOCKED and absf(h / 1000.0 - y) < STOREY and _is_near(Vector2(float(_walk.x) + i * cell, float(_walk.z) + j * cell), quad):
+					if h != BLOCKED and absf(h / 1000.0 - y) < reach and _is_near(Vector2(float(_walk.x) + i * cell, float(_walk.z) + j * cell), quad):
 						layer.encode_s16(at, BLOCKED)
 			_layers[n] = layer
 

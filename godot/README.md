@@ -37,6 +37,8 @@ There are two versions of the estate. Phones get `world/`; a PC gets `world_pc/`
 
 Make a folder `my_things` in the project, copy a `.glb` into it, and drag it from the FileSystem list onto **My models** or into the 3D view of `main.tscn`. Move, turn and scale it (Page Down drops it onto the floor), save, press F5.
 
+Furniture that you place is solid: one cannot walk through it. Characters stay open, and so do hanging things, rugs and anything as big as a room. To walk through some other model, add it to the group `walk_through` (Node tab, Groups). Collision shapes are not needed.
+
 Animated models start by themselves with their first animation and repeat it. To choose another, right-click the model, tick **Editable Children**, click its AnimationPlayer and set Autoplay. In the game, N plays the next animation of the nearest model and M stops it.
 
 A `my_things/my_things.tscn` from an earlier version still works: its models appear in the game too.
