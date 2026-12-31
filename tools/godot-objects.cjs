@@ -47,7 +47,8 @@ maker('planter', "'Potted plant'"); maker('cairn', "'Cairn'"); maker('mapleTree'
 maker('picture', "'Hanging scroll'", true, false); maker('framed', "'Framed picture'", true, false); maker('tokonoma', "'Alcove'"); maker('byobu', "'Folding screen'"); maker('shelves', "'Bookcase'", false, false);
 maker('tableLamp', "'Table lamp'"); maker('mattress', "'Seat cushion'", false, false);
 maker('soft', "Math.max(a[3],a[5])>.9&&a[4]<.1?'Rug':'Cushion'", false, false);
-maker2('cup', "'Cup'"); maker2('drape', "'Curtain'"); maker2('candle', "'Wall candle'"); maker2('pineAt', "a[3]?null:'Pine'", false, '[a[0],a[1]]', '  const '); maker2('highAt', "a[3]?null:'Tall oak'", false, '[a[0],a[1]]', '  const ');
+maker2('cup', "'Cup'"); maker2('drape', "'Curtain'"); maker2('swag', "'Velvet curtain'");   // lamps marked late in the page come last, so that the numbers of the others stay
+ maker2('candle', "'Wall candle'"); maker2('pineAt', "a[3]?null:'Pine'", false, '[a[0],a[1]]', '  const '); maker2('highAt', "a[3]?null:'Tall oak'", false, '[a[0],a[1]]', '  const ');
 
 /* things put together in place: from here, to here */
 const piece = (from, name, to, own = false) => { before(from, `begin('${name}',${own});`); before(to, ';end();'); };

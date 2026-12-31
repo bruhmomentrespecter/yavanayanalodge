@@ -231,7 +231,7 @@ function lit(m,lo={}){const {leaf=false,sway=false,wet=false,moss=false,env=fals
         float roofY=bk.a*10.,inn=bk.b*(1.-smoothstep(roofY,roofY+.25,vWP.y));
         float up=clamp(vWP.y/max(roofY,.1),0.,1.);
         irradiance*=mix(mix(bk.r,1.,max(bk.b,smoothstep(3.5,6.5,vWP.y))),(.13+bk.r*(1.-.4*up))*uDayIn,inn);
-vec3 sp=vWP+wn*.12;float sr=step(.2,sp.x)*step(sp.x,7.3)*step(0.,sp.z)*step(sp.z,8.5)*step(-.2,sp.y)*step(sp.y,3.1);   // inside the show room
+vec3 sp=vWP+wn*.12;float sr=step(.2,sp.x)*step(sp.x,7.3)*step(0.,sp.z)*max(step(sp.z,8.5),step(sp.z,11.9)*step(1.15,abs(sp.x-3.6)))*step(-.2,sp.y)*step(sp.y,3.1);   // inside the show room and its two back rooms
         irradiance*=1.-.75*sr;irradiance+=mix(uLampC,mix(uShowA,uShowB,smoothstep(-.8,.8,sin(sp.x*.75+sp.z*.45-.6))),sr)*bk.g*4.*(1.+sr*(1.6*exp(-max(sp.y,0.)*2.6)+1.1*exp(-max(3.-sp.y,0.)*3.)+1.3*exp(-abs(length(sp.xz-vec2(3.75,6.1))-1.45)*1.8)*exp(-max(sp.y,0.)*3.)))*(.8+.2*wn.y)*(1.-smoothstep(4.,9.,vWP.y));
         if(vWP.z<-33.&&abs(vWP.x-(${SHR[0].toFixed(2)}))<3.){vec3 cd=vec3(${[SHR[0],SHR[2]+1.25,SHR[1]+.42].map(v=>v.toFixed(2))})-vWP;float c2=dot(cd,cd);irradiance+=uLampC*(.25+.75*max(dot(wn,normalize(cd)),0.))*1.3/(.45+c2)*(1.-smoothstep(4.,9.,c2));}   // candles in the shrine
         if(vWP.z<8.46&&vWP.z>-21.&&vWP.x>-8.&&vWP.x<15.&&(vWP.y<-3.2||(vWP.x>2.4&&vWP.x<4.8&&vWP.z>1.&&vWP.y<-.35))){   // lower level: stage light, gallery candles, bedside candles
@@ -409,8 +409,11 @@ const ROOMS=[
   {n:0,id:'gazebo',name:'Woodland gazebo',off:1,r:[[30.2,34.8,-17.3,-12.7]],at:[26.4,-13.9],to:[32.5,1.1,-15]},
 ];
 const SP=8.5, SE=11.9, STAGE=[3.75,6.1,1.4];      // final z of the show-room back wall and gallery wall; stage x, z, radius
+const BACK=[[.56,1.6,2.3],[5.9,6.94,2.3]];          // the two curtained doorways beside the mirror: x from, x to, head
+const inBack=(x,z)=>z>=SP&&z<SE-.05&&(x>.2&&x<2.5||x>4.7&&x<7.3);   // the rooms behind them, either side of the stairs down
+let built=false;
 const TR=.26, HALL=[4.6,7.1,8.62,9.72];             // tread of the stairs down; the hallway east of their landing
-const showY=(x,z)=>z<SP?(Math.hypot(x-STAGE[0],z-STAGE[1])<STAGE[2]?.3:.02):x>2.5&&x<4.7?LOW-.2*Math.ceil(clamp((SE-.1-z)/TR,0,8)):x<HALL[1]+.2&&x>4&&z<HALL[3]+.2?-2.8:LOW;
+const showY=(x,z)=>built&&atY>-.9&&inBack(x,z)?.02:z<SP?(Math.hypot(x-STAGE[0],z-STAGE[1])<STAGE[2]?.3:.02):x>2.5&&x<4.7?LOW-.2*Math.ceil(clamp((SE-.1-z)/TR,0,8)):x<HALL[1]+.2&&x>4&&z<HALL[3]+.2?-2.8:LOW;
 // Lower level: a twelve-sided hall. Sector k faces angle 90deg+30k; u runs across a sector, v outward from the centre.
 const DG=[-13.2,-10,-6.8], DH=3.2, VR=5, VW=6.9, VO=10.2, T15=Math.tan(PI/12), STAIR=3;
 const DOPEN=[[2,5,7,10],[1,4,6,9,11],[2,5,8,10]];   // sectors with an open room on each level, lowest first
@@ -464,13 +467,14 @@ const floorY=(x,z)=>!raw?floor0(x,z):inDen(z)?denFloor(x,z):x>.2&&x<7.3&&z>0&&z<
 const TH=.24;
 function strip(key,ax,f,a,b,y0,y1,t,o){if(b-a<.01||y1-y0<.01)return;const c=(a+b)/2,y=(y0+y1)/2;ax==='x'?box(key,c,y,f,b-a,y1-y0,t,o):box(key,f,y,c,t,y1-y0,b-a,o)}
 // ax: axis the wall runs along; f: its fixed coordinate; ops: [from,to,head,sill?]; clad: +1/-1 = stone on that side
-function wall(ax,f,a,b,ops=[],{y0=-.6,y1=3.3,clad=0,post=1.95,mat='plaster'}={}){
+function wall(ax,f,a,b,ops=[],{y0=-.6,y1=3.3,clad=0,post=1.95,mat='plaster',doors=[]}={}){   // doors: [from,to,head] at floor 0, with the wall going on below
+  const cut=(key,s,e,a,b,t)=>{let c=s;for(const [p,q,h] of doors)if(p>s&&q<e&&b>0&&a<h){strip(key,ax,f,c,p,a,b,t);strip(key,ax,f,p,q,a,Math.min(b,0),t);strip(key,ax,f,p,q,Math.max(a,h),b,t);c=q}strip(key,ax,f,c,e,a,b,t)};
   const low=y0<-1, solid=(s,e)=>{ if(e-s<.02)return;
-    strip(mat,ax,f,s,e,y0,y1,TH); clash(s,e,{});
+    cut(mat,s,e,y0,y1,TH);{let c=s;for(const [p,q] of doors)if(p>s&&q<e){clash(c,p,{});clash(p,q,{clear:1,y1:-1});c=q}clash(c,e,{})}
     if(clad)strip('block',ax,f+clad*.16,s,e,-.3,y1,.14);
     const n=Math.max(1,Math.round((e-s)/post));
     for(let i=0;i<=n;i++)strip('cedar',ax,f,lerp(s+.08,e-.08,i/n)-.085,lerp(s+.08,e-.08,i/n)+.085,y0,y1,TH+.09);
-    for(const h of [y1-.09,2.28,.09,...(low?[LOW+.09,.75]:[])])strip('cedar',ax,f,s,e,h-.07,h+.07,TH+.07)};
+    for(const h of [y1-.09,2.28,.09,...(low?[LOW+.09,.75]:[])])cut('cedar',s,e,h-.07,h+.07,TH+.07)};
   const clash=(s,e,o)=>ax==='x'?block(s,e,f-TH/2,f+TH/2,{wall:1,...o}):block(f-TH/2,f+TH/2,s,e,{wall:1,...o});
   let c=a;for(const [s,e,head,sill] of ops){solid(c,s);c=e;
     strip(mat,ax,f,s,e,head,y1,TH);if(clad)strip('block',ax,f+clad*.16,s,e,head,y1,.14);
@@ -526,7 +530,7 @@ wall('z',-5.6,0,13,[[7.4,9.7,1.6]],{y0:-1.6,mat:'lime'});
 wall('x',6,-18,-5.6,[[-17,-15.4,1.1]],{y0:-1.6});
 inFinal(()=>{                                      // show room and the stairwell behind it
   wall('x',0,.2,7.3,[[3,4.6,2.3]],{y0:-.9,y1:4.4,clad:-1});wall('z',.2,0,DZ,[],{y0:-.9,y1:4.4,clad:-1});wall('z',.2,DZ,SE,[],{y0:-1.6});
-  wall('z',7.3,0,13+DZ,[],{y0:-1.6});wall('x',SP,.2,7.3,[[2.72,4.48,-.72]],{y0:-3.2});block(2.7,4.5,SP-.12,SP+.12,{wall:1,y0:-1});wall('z',2.5,SP,SE,[],{y0:-3.2,y1:1.4});wall('z',4.7,SP,SE,[[HALL[2],HALL[3],-.72]],{y0:-3.2,y1:1.4});
+  wall('z',7.3,0,13+DZ,[],{y0:-1.6});{const s=seed;wall('x',SP,.2,7.3,[[2.72,4.48,-.72]],{y0:-3.2,doors:BACK});seed=s;skip(17)}block(2.7,4.5,SP-.12,SP+.12,{wall:1,y0:-1});wall('z',2.5,SP,SE,[],{y0:-3.2,y1:1.4});wall('z',4.7,SP,SE,[[HALL[2],HALL[3],-.72]],{y0:-3.2,y1:1.4});block(4.58,4.82,HALL[2],HALL[3],{wall:1,clear:1,y0:-.9});
   strip('plaster','x',SE,2.6,4.6,-3.2,LOW-.02,TH);wall('z',4.8,-2.8,0,[[-2.65,-.2,2.9]],{y1:4.4,clad:-1});
   for(const x of [-18,10.2,17.9])strip('cedar','z',x,.7,.87,-.6,3.3,TH+.09)});
 wall('x',9.5,.2,7.3,[[2.6,4.6,1.1]],{y0:-1.6});
@@ -879,22 +883,40 @@ tag='show:';inFinal(()=>{const [sx,sz,sr]=STAGE,ink=0x383848,coal=0x565668,velve
   const pt=(ax,f,t,o,d)=>ax==='x'?[t,f+d*o]:[f+d*o,t];
   const pleats=(ax,f,a,b,d,y0,y1,col)=>{const L=b-a,n=Math.round(L/(MOBILE?.045:.028)),g=new THREE.PlaneGeometry(L,y1-y0,n,3),P=g.attributes.position;for(let i=0;i<P.count;i++){const u=P.getX(i),v=.5-P.getY(i)/(y1-y0);P.setZ(i,(.032+.02*v)*Math.sin(u*31+.8*Math.sin(u*3.1))+.012*Math.sin(u*9+v*2));P.setX(i,u+.012*v*Math.sin(u*17))}g.computeVertexNormals();const [x,z]=pt(ax,f,(a+b)/2,.21,d);add('cloth',g,mat4(x,(y0+y1)/2,z,0,RY(ax,d),0),col);
     const bk=buckets[zone+tag+'cloth'].c,ng=g.index,o=bk.length-ng.count*3;for(let i=0;i<ng.count;i++){const k=clamp(.62+P.getZ(ng.getX(i))*11,.16,1.25);for(let q=0;q<3;q++)bk[o+i*3+q]*=k}};   // folds are darker at the bottom
+  const cornice=(ax,f,a,b,d)=>{const S=(t0,t1,y0,y1,o,th,c,key='walnut')=>strip(key,ax,f+d*o,t0,t1,y0,y1,th,{col:c});S(a,b,2.6,2.68,.2,.1,WOOD);S(a,b,2.68,2.76,.225,.15,WOODL);S(a,b,2.76,2.86,.26,.22,WOOD);S(a,b,2.755,2.765,.31,.02,BR0,'lacquer');const [x,z]=pt(ax,f,(a+b)/2,.33,d),L=b-a;led(neonV,x,2.875,z,ax==='x'?L:.02,.016,ax==='x'?.02:L)};
+  // two velvet halves on a brass rod, meeting at the top and tied back to the sides, so that nobody walks through cloth
+  const swag=(a,b,top,z)=>{const nu=MOBILE?36:72,nv=MOBILE?14:26,ty=1.12,wide=(b-a)/2-.004;for(const s of [1,-1]){const g=new THREE.PlaneGeometry(1,1,nu,nv),P=g.attributes.position,K=[];
+      for(let i=0;i<P.count;i++){const u=P.getX(i)+.5,y=lerp(.035,top,P.getY(i)+.5),k=y>ty?Math.pow((y-ty)/(top-ty),2.2):0,w=y>ty?lerp(.15,wide,k):.15+.035*Math.sin(clamp((ty-y)/.5)*PI/2),q=Math.sin(u*PI*13+.5*Math.sin(y*2.1)),am=.03+.018*Math.min(1,Math.abs(y-ty)*3);
+        P.setXYZ(i,(s>0?a:b)+s*u*w,y-(y>ty?.1*k*(1-k)*4*u:0),z+am*q);K.push(clamp(.68+.42*q,.2,1.15))}
+      if(s<0){const x=g.index.array;for(let i=0;i<x.length;i+=3)[x[i],x[i+1]]=[x[i+1],x[i]]}g.computeVertexNormals();
+      const h=g.clone(),x=h.index.array;for(let i=0;i<x.length;i+=3)[x[i],x[i+1]]=[x[i+1],x[i]];h.computeVertexNormals();
+      for(const [q,back] of [[g,0],[h,1]]){add('cloth',q,null,VEL2);const c=buckets[zone+tag+'cloth'].c,ng=q.index,o=c.length-ng.count*3;for(let i=0;i<ng.count;i++){const v=K[ng.getX(i)],k=back?1.35-v*.85:v;for(let j=0;j<3;j++)c[o+i*3+j]*=k}}
+      const cx=(s>0?a:b)+s*.077;add('lacquer',new THREE.TorusGeometry(1,.12,6,28),mat4(cx,ty,z,PI/2,0,0,.082,.054,.1),BR0)}
+    for(let i=0;i<=12;i++)add('lacquer',new THREE.TorusGeometry(.018,.004,5,12),mat4(lerp(a+.01,b-.01,i/12),top+.006,z,0,PI/2,0),BR0)};
   const lining=(ax,f,a,b,d,col=VEL)=>{const L=b-a,n=Math.max(1,Math.round(L/1.25)),w=L/n,S=(t0,t1,y0,y1,o,th,c,key='walnut')=>strip(key,ax,f+d*o,t0,t1,y0,y1,th,{col:c});
     S(a,b,0,3,.14,.05,0x4a3f4c,'lacquer');S(a,b,.02,.17,.2,.09,WOOD);S(a,b,.84,.9,.21,.1,WOODL);S(a,b,.9,.915,.21,.11,BR0,'lacquer');S(a,b,.17,.84,.17,.04,WOOD);
-    S(a,b,2.6,2.68,.2,.1,WOOD);S(a,b,2.68,2.76,.225,.15,WOODL);S(a,b,2.76,2.86,.26,.22,WOOD);S(a,b,2.755,2.765,.31,.02,BR0,'lacquer');
+    cornice(ax,f,a,b,d);
     pleats(ax,f,a+.03,b-.03,d,.91,2.62,col);
     for(let i=0;i<n;i++){const t=a+(i+.5)*w;S(t-w/2+.15,t+w/2-.15,.26,.76,.195,.02,WOODL);S(t-w/2+.2,t+w/2-.2,.31,.71,.207,.02,WOOD);S(t-w/2+.24,t+w/2-.24,.35,.67,.219,.012,WOODL)}
     for(let i=0;i<=n;i++){const t=clamp(a+i*w,a+.07,b-.07);S(t-.075,t+.075,.02,2.62,.225,.07,WOOD);S(t-.045,t+.045,.95,2.5,.265,.02,WOODL);S(t-.095,t+.095,2.5,2.6,.235,.11,WOODL);S(t-.09,t+.09,2.48,2.5,.24,.1,BR0,'lacquer');S(t-.09,t+.09,.02,.2,.235,.1,WOODL)}
-    const [x,z]=pt(ax,f,(a+b)/2,.33,d);led(neonV,x,2.875,z,ax==='x'?L:.02,.016,ax==='x'?.02:L)};
-  lining('z',.2,.2,SP-.2,1);lining('z',7.3,.2,SP-.2,-1);lining('x',0,.45,2.9,1,VEL2);lining('x',0,4.7,7.05,1,VEL2);strip('walnut','x',.2,2.9,4.7,2.3,3,.06,{col:WOOD});strip('lacquer','x',SP-.2,.4,7.1,0,3,.06,{col:ink});
-  for(const x of [1.0,6.5])lining('x',SP,x-.55,x+.55,-1,VEL2);
+    };
+  lining('z',.2,.2,SP-.2,1);lining('z',7.3,.2,SP-.2,-1);lining('x',0,.45,2.9,1,VEL2);lining('x',0,4.7,7.05,1,VEL2);strip('walnut','x',.2,2.9,4.7,2.3,3,.06,{col:WOOD});{let c=.4;for(const [a,b,h] of BACK){strip('lacquer','x',SP-.2,c,a,0,3,.06,{col:ink});strip('lacquer','x',SP-.2,a,b,h,3,.06,{col:ink});c=b}strip('lacquer','x',SP-.2,c,7.1,0,3,.06,{col:ink})}
+  // either side of the mirror a curtained doorway, and behind each a small empty room beside the stairs down
+  const seed2=seed;for(const [a,b,h] of BACK){const west=a<3,[x0,x1]=west?[.21,2.47]:[4.73,7.29],zm=SP-.03;
+    for(const d of [-1,1]){const S=(t0,t1,y0,y1,o,th,c,key='walnut')=>strip(key,'x',SP+d*o,t0,t1,y0,y1,th,{col:c});   // casing and cornice, on both sides
+      S(a-.06,a,.02,h+.06,.24,.05,WOODL);S(b,b+.06,.02,h+.06,.24,.05,WOODL);S(a,b,h,h+.06,.24,.05,WOODL);S(a-.06,b+.06,h+.06,h+.075,.25,.07,BR0,'lacquer');S(a-.06,b+.06,h+.075,2.6,.2,.05,WOOD)}
+    cornice('x',SP,west?.45:5.8,west?1.7:7.05,-1);cornice('x',SP+.01,x0+.24,x1-.24,1);strip('lacquer','x',SP+.15,a-.1,b+.1,h+.02,3,.05,{col:0x4a3f4c});for(const x of [a-.075,b+.075])strip('lacquer','x',SP+.15,x-.045,x+.045,.02,h+.02,.05,{col:0x4a3f4c});
+    for(const x of [a+.015,b-.015])box('walnut',x,h/2+.01,SP,.03,h-.02,.48,{col:WOOD});box('walnut',(a+b)/2,h-.015,SP,b-a-.06,.03,.48,{col:WOOD});
+    limb('lacquer',[a+.03,h-.075,zm],[b-.03,h-.075,zm],.011,.011,BR0,10);swag(a+.045,b-.045,h-.085,zm);
+    slab('lacquer',x0,x1,SP,SE,.02,.3,{col:0x3c3c4e});slab('lacquer',x0,x1,SP,SE,3.12,.12,{col:0x22222e});coffer(x0+.21,x1-.21,SP+.25,SE-.25,3.0);
+    lining('z',x0,SP+.13,SE-.2,1);lining('z',x1,SP+.13,SE-.2,-1);lining('x',SE-.01,x0+.24,x1-.24,-1,VEL2);if(west)lining('x',SP+.01,b+.08,x1-.18,1,VEL2);else lining('x',SP+.01,x0+.18,a-.08,1,VEL2)}seed=seed2;
   for(const x of [2.96,4.64])led(neonV,x,1.15,-.37,.03,2.3,.03);led(neonV,3.8,2.32,-.37,1.71,.03,.03);
   // brass wall lights on the pilasters
-  for(const [x,z,s] of [[.5,3.98,1],[.5,6.61,1],[7,3.98,-1],[7,6.61,-1]]){box('lacquer',x-s*.02,1.7,z,.03,.34,.11,{col:BR0});limb('lacquer',[x,1.62,z],[x+s*.12,1.66,z],.012,.012,BR0,6);cyl('lacquer',x+s*.12,1.64,z,.05,.03,.04,{col:BR0,n:14});inst('glowcandle',candleG,glow,mat4(x+s*.12,1.77,z,0,0,0,.085,.18,.085))}
+  for(const [x,z,s] of [[.5,3.98,1],[.5,6.61,1],[7,3.98,-1],[7,6.61,-1],[.51,10.17,1],[2.17,10.17,-1],[5.03,10.17,1],[6.99,10.17,-1]]){box('lacquer',x-s*.02,1.7,z,.03,.34,.11,{col:BR0});limb('lacquer',[x,1.62,z],[x+s*.12,1.66,z],.012,.012,BR0,6);cyl('lacquer',x+s*.12,1.64,z,.05,.03,.04,{col:BR0,n:14});inst('glowcandle',candleG,glow,mat4(x+s*.12,1.77,z,0,0,0,.085,.18,.085))}
   // herringbone parquet
-  {const W=.1,L=.6,p=[],u=[],c=[],nn=[],X0=.3,X1=7.2,Z0=.1,Z1=8.4,q=new THREE.Color(),board=(x,z,w,d,i)=>{const a=clamp(x+.0015,X0,X1),b=clamp(x+w-.0015,X0,X1),e=clamp(z+.0015,Z0,Z1),f=clamp(z+d-.0015,Z0,Z1);if(b-a<.01||f-e<.01)return;const o=H(i,x*3+z)*5,k=.62+.5*H(i,z*7+x),long=w>d;q.setRGB(k,k*.93,k*.88);
+  {const W=.1,L=.6,p=[],u=[],c=[],nn=[],q=new THREE.Color();let X0,X1,Z0,Z1;const board=(x,z,w,d,i)=>{const a=clamp(x+.0015,X0,X1),b=clamp(x+w-.0015,X0,X1),e=clamp(z+.0015,Z0,Z1),f=clamp(z+d-.0015,Z0,Z1);if(b-a<.01||f-e<.01)return;const o=H(i,x*3+z)*5,k=.62+.5*H(i,z*7+x),long=w>d;q.setRGB(k,k*.93,k*.88);
       for(const [X,Z] of [[a,e],[a,f],[b,f],[a,e],[b,f],[b,e]]){p.push(X,.0215,Z);nn.push(0,1,0);c.push(q.r,q.g,q.b);u.push((long?Z:X)*.7+o,(long?X:Z)*.7+o)}};
-    for(let r=-14;r<96;r++)for(let k=-9;k<8;k++){const x=r*W+k*2*L,z=r*W;board(x,z,L,W,r*31+k);board(x+L,z+W-L,W,L,r*17+k+99)}
+    for([X0,X1,Z0,Z1] of [[.3,7.2,.1,8.4],...BACK.map(([a,b])=>[a+.03,b-.03,8.4,8.74]),[.3,2.4,8.74,11.8],[4.8,7.2,8.74,11.8]])for(let r=-14;r<122;r++)for(let k=-11;k<8;k++){const x=r*W+k*2*L,z=r*W;board(x,z,L,W,r*31+k);board(x+L,z+W-L,W,L,r*17+k+99)}
     const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(nn,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(u,2));g.setAttribute('color',new THREE.Float32BufferAttribute(c,3));const m=new THREE.Mesh(g,M.parquet);m.receiveShadow=true;scene.add(m)}
   // folding screen just inside the door: three leaves of lattice over velvet
   for(const [o,ry] of [[-.7,.22],[0,0],[.7,-.22]]){const x=3.8+o,z=1.65-(o?.07:0),c=Math.cos(ry),s=Math.sin(ry),B=(u,y,w,h,d,k,key='walnut',n=0)=>box(key,x+u*c+n*s,y,z-u*s+n*c,w,h,d,{ry,col:k});
@@ -940,8 +962,8 @@ tag='show:';inFinal(()=>{const [sx,sz,sr]=STAGE,ink=0x383848,coal=0x565668,velve
   for(const y of [1.45,1.85])for(let i=0;i<11;i++)bottle(i+(y>1.6?1:0),.58,y+.015,.75+i*.17,.9+.2*H(i,y),[0xc8b0ff,0xb070ff,0x3cb4a8,0xf0dcc8,0xe0a050][(i*2+(y>1.6?1:0))%5]);for(let i=0;i<8;i++)coupe(.58,2.215,.8+i*.22);
   for(const z of [.75,.87,.99])tumbler(1.02,1.12,z);coupe(1.12,1.12,1.45);coupe(1.02,1.12,1.56);bottle(1,.95,1.12,2.4,1,0xe0a050);tumbler(1.1,1.12,2.3,0xe0a050);
   inst('icebucket',()=>lathe([[0,0],[.075,0],[.1,.2],[.108,.205],[.108,.215],[.095,.212],[.07,.03],[0,.03]],28),glassM,mat4(1.02,1.12,1.95),0xe8dcd8);bottle(0,1.04,1.165,1.95,1,0x3cb48a);
-  planter(.95,7.55,.6,0,'pine',.02);planter(6.55,7.55,.6,0,'pine',.02);
-  lamp(sx,2.6,sz,1.5,{c:0xb98aff});lamp(sx-.6,.5,sz-1.7,.5,{c:0x8f9cff});lamp(1.3,1.7,2.4,.6,{c:0xffb27a});lamp(6.3,1.6,2.6,.7,{c:0xffb27a});lamp(3.8,2.5,3.2,.5,{c:0xb0a0ff});
+  planter(.85,5.3,.6,0,'pine',.02);planter(6.65,5.3,.6,0,'pine',.02);
+  lamp(sx,2.6,sz,1.5,{c:0xb98aff});lamp(sx-.6,.5,sz-1.7,.5,{c:0x8f9cff});lamp(1.3,1.7,2.4,.6,{c:0xffb27a});lamp(6.3,1.6,2.6,.7,{c:0xffb27a});lamp(3.8,2.5,3.2,.5,{c:0xb0a0ff});for(const x of [1.34,6.01])lamp(x,1.9,10.3,1.1,{c:0xffb27a,late:1});
   seed=seed0;skip(622);
 
   // stairs from the cliffside gallery down to a landing, where a door leads on to the lower level
@@ -949,8 +971,8 @@ tag='show:';inFinal(()=>{const [sx,sz,sr]=STAGE,ink=0x383848,coal=0x565668,velve
   slab('plank',2.6,4.6,SE-.1,SE+.14,LOW,.3);slab('tile',2.6,4.6,SP,HALL[3]+.01,-2.8,.3);slab('board',2.4,4.8,SP,SE,1.42,.12);ceils.push([2.5,4.7,SP,SE,3.3]);
   ball(3.6,.35,10.4,.2,1.36,.7);sconce(2.7,-1.3,9.1,.5);
   // hallway running east from the landing to a closed door: the house will go on past it
-  {const [x0,x1,z0,z1]=HALL,F=-2.8,C=-.66,zc=(z0+z1)/2,wood=0xb8a898;slab('plank',x0-.1,x1+.2,z0-.1,z1+.1,F,.3);slab('board',x0,x1+.2,z0-.1,z1+.2,C+.12,.12);ceils.push([4.6,x1+.1,z0-.1,z1+.1,3.3]);
-    strip('plaster','x',z1+.12,4.8,x1+.2,-3.2,C+.1,TH);block(4.8,x1+.2,z1,z1+TH,{wall:1});strip('plaster','z',x1+.12,z0-.1,z1+.2,-3.2,C+.1,.1);block(x1,x1+.2,z0-.1,z1+.2,{wall:1});
+  {const [x0,x1,z0,z1]=HALL,F=-2.8,C=-.66,zc=(z0+z1)/2,wood=0xb8a898;slab('plank',x0-.1,x1+.2,z0-.1,z1+.1,F,.3);slab('board',x0,x1+.2,z0-.1,z1+.2,C+.12,.12);ceils.push([4.6,x1+.1,z0-.1,z1+.1,3.3],[.2,2.5,SP,SE,3],[4.7,7.3,SP,SE,3]);
+    strip('plaster','x',z1+.12,4.8,x1+.2,-3.2,C+.1,TH);block(4.8,x1+.2,z1,z1+TH,{wall:1,clear:1,y1:-1});strip('plaster','z',x1+.12,z0-.1,z1+.2,-3.2,C+.1,.1);block(x1,x1+.2,z0-.1,z1+.2,{wall:1,clear:1,y1:-1});
     for(const [z,k] of [[z0,1],[z1,-1]]){strip('walnut','x',z+k*.012,4.84,x1,F,F+.17,.05);strip('walnut','x',z+k*.02,4.84,x1,F+.86,F+.93,.06);strip('walnut','x',z+k*.02,4.84,x1,C-.12,C,.07);for(let i=0;i<4;i++){const x=lerp(4.9,x1-.06,i/3);box('walnut',x,(F+C)/2,z+k*.03,.11,C-F,.08);
       if(i<3){const w=(x1-4.96)/3-.2;box('walnut',x+w/2+.1,F+.52,z+k*.004,w,.56,.03,{col:wood});box('walnut',x+w/2+.1,F+.52,z+k*.014,w-.14,.42,.03,{col:0xf0e2d2})}}}
     for(const x of [5.35,6.45])box('walnut',x,C-.05,zc,.12,.12,z1-z0);
@@ -1396,12 +1418,12 @@ document.addEventListener('visibilitychange',()=>{if(!snd)return;mixSound();docu
 
 /* ───────────── Player ───────────── */
 const me={x:0,z:0,y:0,yaw:0,pitch:0,vx:0,vz:0,bob:0},RAD=.27,EYE=1.62;let sitting=null,eye=EYE,turnT=0,low=false,closer=false,zoom=1,fov=66;let moved=false;
-const near=[];                                     // colliders in a coarse grid
+built=true;const near=[];                          // colliders in a coarse grid
 const cellOf=(x,z)=>(Math.floor(z/4)+20)*64+Math.floor(x/4)+20;
 for(const s of solids)for(let z=Math.floor((s.z0-1)/4);z<=Math.floor((s.z1+1)/4);z++)for(let x=Math.floor((s.x0-1)/4);x<=Math.floor((s.x1+1)/4);x++)(near[(z+20)*64+x+20]??=[]).push(s);
 function free(x,z){if(inDen(z))return denFree(x,z);const o=unz(x,z);if(x<-29.1||x>EX-.4||z<-42.5||o>12.85)return false;if(o>11&&(x<-18||x>7.3))return false;
   if(Math.hypot((x+2.6)/7.9,(z+27)/4.75)<1&&!(x>BR[0]&&x<BR[1]))return false;
-  for(const s of near[cellOf(x,z)]||[]){if(s.y0!==undefined&&atY<s.y0)continue;const dx=x-clamp(x,s.x0,s.x1),dz=z-clamp(z,s.z0,s.z1);if(dx*dx+dz*dz<RAD*RAD)return false}return true}
+  for(const s of near[cellOf(x,z)]||[]){if(atY<s.y0||atY>s.y1)continue;const dx=x-clamp(x,s.x0,s.x1),dz=z-clamp(z,s.z0,s.z1);if(dx*dx+dz*dz<RAD*RAD)return false}return true}
 const canGo=(x,z)=>free(x,z)&&Math.abs(floorY(x,z)-floorY(me.x,me.z))<1.05;
 const seatNear=()=>{let b=null,d=1.75;for(const q of SEATS){if(q.busy)continue;const e=Math.hypot(q.x-me.x,q.z-me.z);if(e<d&&Math.abs(q.y-me.y)<1&&(inDen(me.z)?q.den&&denCell(q.x,q.z)===denCell(me.x,me.z):!q.den&&los(me.x,me.z,q.x,q.z))){d=e;b=q}}return b};
 function setCrouch(on){low=on;if(on)stand();$('crouch').setAttribute('aria-pressed',on)}
@@ -1415,7 +1437,7 @@ function place(r){hush();sitting=null;eye=EYE;setCrouch(false);setZoom(false);at
   for(let i=0;i<200&&!free(me.x,me.z);i++){const a=i*2.4,d=.05*i;me.x=r.at[0]+Math.cos(a)*d;me.z=r.at[1]+Math.sin(a)*d}
   me.y=atY=floorY(me.x,me.z);const dx=r.to[0]-me.x,dz=r.to[2]-me.z;me.yaw=Math.atan2(-dx,-dz);me.pitch=Math.atan2(r.to[1]-(me.y+EYE),Math.hypot(dx,dz));me.vx=me.vz=0;for(const s of spots){s.userData.l=null;s.userData.k=0}}
 function go(r){$('fade').style.opacity=1;$('msg').textContent='';setTimeout(()=>{place(r);$('fade').style.opacity=0},CALM?0:260);try{history.replaceState(null,'','#'+r.id)}catch{}if(innerWidth<760||innerHeight<500)panel(false);dismiss()}
-const inShow=()=>me.y>-1&&me.x>.2&&me.x<7.3&&me.z>0&&me.z<SP;
+const inShow=()=>me.y>-1&&me.x>.2&&me.x<7.3&&me.z>0&&(me.z<SP||inBack(me.x,me.z));
 const den=()=>me.y<-2.1&&me.z<SP;
 function denRoom(){const q=denLocal(me.x,me.z);return q.k===0&&q.v>VW&&me.y>-7?byId('lower-stairs'):q.v>VW&&q.k!==STAIR?byId('lower-room'):denLevel(me.y)===0&&q.v<VR?byId('round-stage'):byId('lower-galleries')}
 const byId=i=>ROOMS.find(r=>r.id===i);
