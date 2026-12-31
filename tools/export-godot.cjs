@@ -100,6 +100,7 @@ const ROOT = path.join(__dirname, '..'), PC = process.argv[2] === 'pc', OUT = pa
     // which room a place belongs to; outdoors, which square of the grounds
     const roomAt = (x, y, z, den) => {
       if (den) return 'Lower level';
+      if (y > -.35 && y < 3.2 && z >= 8.5 && z < 11.8 && x > .2 && x < 7.3 && Math.abs(x - 3.6) > 1.1) return 'Private show room';   // its back rooms, over the hallway
       if (y > -1.6 && y < 3.2) for (const r of ROOMS) if (r.raw && r.r.some(([a, b, c, d]) => x > a && x < b && z > c && z < d)) return r.name;
       let best = null; if (y < 9) for (const r of ROOMS) for (const [a, b, c, d] of r.r) { const e = Math.max(a - x, x - b, c - z, z - d); if (e < (r.off ? .8 : .45) && (!best || e < best[0])) best = [e, r.name]; }
       return best ? best[1] : '';
@@ -212,7 +213,7 @@ const ROOT = path.join(__dirname, '..'), PC = process.argv[2] === 'pc', OUT = pa
       }
       const near = (n, x, y, z, m) => x > n.box.min.x - m && x < n.box.max.x + m && z > n.box.min.z - m && z < n.box.max.z + m && y > n.box.min.y - .15 && y < n.box.max.y + .2;
       SEATS.forEach((s, i) => { const n = pick(n => !/Rug|plant|Stage$|lamp|Bookcase|Book|Curtain|lantern|Fern|table/.test(n.name) && near(n, s.x, s.y, s.z, .08) ? 1 + 1 / (1 + (n.box.max.x - n.box.min.x) * (n.box.max.z - n.box.min.z)) + (n.box.max.y - n.box.min.y > .3 ? 1 : 0) : 0); if (n) { n.seats.push(loc(n, s.x, s.y, s.z), loc(n, ...s.to)); s.oid = n.id; } });
-      [...E.lamps, ...E.denLamps].forEach((l, i) => { const n = byId.get(l.oid) || pick(n => { if (!light.has(n.shape)) return 0; const d = n.box.distanceToPoint(v.set(l.x, l.y, l.z)); return d < .75 ? 1 / (1 + d) : 0; }); if (n) { n.lamps.push([i, loc(n, l.x, l.y, l.z)]); l.oid = n.id; } else l.oid = -1; });
+      [...E.lamps.filter(l => !l.late), ...E.denLamps, ...E.lamps.filter(l => l.late)].forEach((l, i) => { const n = byId.get(l.oid) || pick(n => { if (!light.has(n.shape)) return 0; const d = n.box.distanceToPoint(v.set(l.x, l.y, l.z)); return d < .75 ? 1 / (1 + d) : 0; }); if (n) { n.lamps.push([i, loc(n, l.x, l.y, l.z)]); l.oid = n.id; } else l.oid = -1; });
       for (const l of [E.solids, ...Object.values(E.near)]) for (let i = l.length; i--;) if (l[i].oid >= 0) l.splice(i, 1);   // from here on one can walk where they stand: the game takes that ground away again
       for (const n of nodes) { const b = n.box; n.room = n.house || n.crowd || n.air ? '' : roomAt((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2, (b.min.z + b.max.z) / 2, n.den); n.W = n.W.elements.slice(); n.top = b?.max.y; delete n.box; delete n.back; delete n.at; }
     }
@@ -247,7 +248,7 @@ const ROOT = path.join(__dirname, '..'), PC = process.argv[2] === 'pc', OUT = pa
     await Promise.all([...sends, fetch('/save/world', {method: 'POST', body: new Blob([body])})]);
     const put3 = (o, turn) => ({at: o.position.toArray(), turn}), waters = []; scene.traverse(o => { if (o.isMesh && o.material === E.pond.material) waters.push({at: o.position.toArray(), size: o === E.pond ? [8.2, 4.9] : [.84, .84]}); });
     return {size: body.length, sky: byImage.get('sky'), sky_flip: E.skyT.value.flipY, mats, shapes: out, nodes, points, walk, bake, light, rooms, waters, pool: {...put3(E.pool), size: [8.42, 8.6]}, mirror: {...put3(E.mirrorWall), size: [4.1, 2.62]},
-      seats: SEATS.filter(s => s.oid === undefined).map(s => ({at: [s.x, s.y, s.z], to: s.to, den: !!s.den})), lamps: [...E.lamps.map(l => [l, false]), ...E.denLamps.map(l => [l, true])].map(([l, den]) => ({at: [l.x, l.y, l.z], i: l.i, c: k3(new THREE.Color(l.c || 0xffbd84)), fire: !!l.fire, den, cell: l.cell ?? -1, own: l.oid >= 0})),
+      seats: SEATS.filter(s => s.oid === undefined).map(s => ({at: [s.x, s.y, s.z], to: s.to, den: !!s.den})), lamps: [...E.lamps.filter(l => !l.late).map(l => [l, false]), ...E.denLamps.map(l => [l, true]), ...E.lamps.filter(l => l.late).map(l => [l, false])].map(([l, den]) => ({at: [l.x, l.y, l.z], i: l.i, c: k3(new THREE.Color(l.c || 0xffbd84)), fire: !!l.fire, den, cell: l.cell ?? -1, own: l.oid >= 0})),
       sun_dir: E.sky.dir.value.toArray(), shrine: [E.SHR[0], E.SHR[2], E.SHR[1]], hall: E.DC, water: E.WL, stats: {tris, drawn, shapes: shapes.length, nodes: nodes.length, air, skipped: Object.keys(skipped)}};
   }, Object.fromEntries(Object.entries(first).map(([k, q]) => [k, {at: q.at}])));
   await browser.close(); server.close();
