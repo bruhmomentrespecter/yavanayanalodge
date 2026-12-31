@@ -16,7 +16,8 @@ A click locks the mouse for looking and Esc frees it (or drag to look). WASD wal
 - `estate/estate_weather.gd`: rain, its sound, mist
 - `hud/`: menu, floor plan, buttons, talk
 - `folk/`: the characters. Edit `characters.json` and the pictures as `assets/characters/README.md` explains
-- `character/`: the character systems for rigged 3D models, ready for use but not attached to anything yet
+- `character/`: the character systems for rigged 3D models
+- `character_kit/`: the player's hands, and presets that give a model those systems. Its README has a first test
 
 ## Changing the house
 

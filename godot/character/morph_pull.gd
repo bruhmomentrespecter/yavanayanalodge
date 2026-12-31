@@ -32,9 +32,12 @@ func grab(hand: Node3D) -> void:
 	_offset = value - MorphInput.along(hand, _start, _end)
 
 
-func release() -> void:
+## home: go on to this place, 0 to 1, whatever settle says.
+func release(home := NAN) -> void:
 	_hand = null
-	if settle:
+	if not is_nan(home):
+		_goal = home
+	elif settle:
 		_goal = 1.0 if value >= 0.5 else 0.0
 
 

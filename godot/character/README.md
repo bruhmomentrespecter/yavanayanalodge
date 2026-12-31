@@ -106,6 +106,8 @@ rig.morphs.drive("Hood_Down", hood.input)
 handle.held.connect(func(hand: HandReach) -> void: hood.grab(hand.palm))   # handle: an Interactable at the rim
 handle.let_go.connect(func(_hand: HandReach) -> void: hood.release())
 
+# (a hand that is locked to the rim does not move away from it: res://character_kit/ measures the pull for you)
+
 # moved by the wind, with no hand near it, and less once it is down
 rig.morphs.drive("Hood_Flutter", MorphInput.flutter(func() -> float: return wind * (1.0 - hood.value), 6.0))
 

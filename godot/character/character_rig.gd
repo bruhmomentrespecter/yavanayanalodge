@@ -3,6 +3,8 @@ extends Node3D
 ## One imported character. Finds the skeleton, meshes and animation player of the model below it, and adds the systems
 ## in the order they have to run: hands -> springs -> correctives.
 
+## What to search for skeleton, meshes and player. Empty: this node.
+@export var model: Node
 @export var skeleton: Skeleton3D
 @export var player: AnimationPlayer
 
@@ -12,13 +14,15 @@ var poses: PoseMachine
 
 
 func _ready() -> void:
+	if model == null:
+		model = self
 	if skeleton == null:
 		skeleton = _first("Skeleton3D") as Skeleton3D
 	if player == null:
 		player = _first("AnimationPlayer") as AnimationPlayer
 	if skeleton == null:
-		push_warning("CharacterRig: no Skeleton3D below %s" % name)
-	for node in find_children("*", "MeshInstance3D", true, false):
+		push_warning("CharacterRig: no Skeleton3D below %s" % model.name)
+	for node in model.find_children("*", "MeshInstance3D", true, false):
 		meshes.append(node as MeshInstance3D)
 	morphs = MorphDriver.new()
 	morphs.name = "MorphDriver"
@@ -60,7 +64,7 @@ func add_correctives(rules: Array[Dictionary] = []) -> CorrectiveMorphs:
 	correctives.name = "CorrectiveMorphs"
 	correctives.rules = rules
 	correctives.morphs = morphs
-	correctives.source = self
+	correctives.source = model
 	skeleton.add_child(correctives)
 	sort_modifiers(skeleton)
 	return correctives
@@ -97,5 +101,5 @@ static func sort_modifiers(on: Skeleton3D) -> void:
 
 
 func _first(type: String) -> Node:
-	var found := find_children("*", type, true, false)
+	var found := model.find_children("*", type, true, false)
 	return found[0] if not found.is_empty() else null

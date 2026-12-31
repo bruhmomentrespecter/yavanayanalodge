@@ -1,0 +1,50 @@
+{
+	"_about": "Copy this file, then put your model's own names in place of every PLACEHOLDER. Leave out whatever you do not need. Keys that start with _ are remarks.",
+
+	"states": {
+		"PLACEHOLDER_POSE_A": {"clip": "PLACEHOLDER_CLIP_A", "loop": true, "fade": 0.3},
+		"PLACEHOLDER_POSE_B": {"clip": "PLACEHOLDER_CLIP_B", "loop": true, "fade": 0.5}
+	},
+	"start_state": "PLACEHOLDER_POSE_A",
+	"breath": {"clip": "PLACEHOLDER_CLIP_BREATH", "amount": 0.5},
+
+	"limbs": [
+		{"name": "PLACEHOLDER_LIMB_01", "upper": "PLACEHOLDER_UPPER_01", "lower": "PLACEHOLDER_LOWER_01", "end": "PLACEHOLDER_HAND_01", "palm": [0, -0.06, 0], "elbow": [0, -0.5, -1]}
+	],
+
+	"springs": [
+		{"root": "PLACEHOLDER_CHAIN_01", "stiffness": 0.8, "drag": 0.3, "gravity": 0.6, "radius": 0.02}
+	],
+	"hand_ball": 0.06,
+
+	"correctives": [],
+
+	"points": [
+		{
+			"_about": "Pull a part sideways, press it in, and shapes that follow the hand",
+			"id": "PLACEHOLDER_POINT_01",
+			"bone": "PLACEHOLDER_BONE_01",
+			"offset": [0, 0.18, 0.18],
+			"radius": 0.08,
+			"pull": {"morph": "PLACEHOLDER_MORPH_01", "to": [0.2, 0, 0], "rate": 6, "settle": false, "stays": true},
+			"press": {"morph": "PLACEHOLDER_MORPH_02", "axis": [0, 0, -1], "depth": 0.05, "weight": 1.0},
+			"morphs": [
+				{"morph": "PLACEHOLDER_MORPH_03", "input": "distance", "when": "always", "from": [0.25, 0.05], "to": [0, 0.5], "rate": 8},
+				{"morph": "PLACEHOLDER_MORPH_03", "input": "flutter", "when": "held", "strength": 0.5, "speed": 6}
+			],
+			"reaction": {
+				"override": {"clip": "PLACEHOLDER_CLIP_C", "bones": ["PLACEHOLDER_BONE_02"], "amount": 1.0},
+				"breath": {"clip": "PLACEHOLDER_CLIP_BREATH", "amount": 1.0}
+			}
+		},
+		{
+			"_about": "Hold hands",
+			"id": "PLACEHOLDER_POINT_02",
+			"bone": "PLACEHOLDER_HAND_01",
+			"offset": [0, -0.06, 0],
+			"radius": 0.12,
+			"clasp": {"limb": "PLACEHOLDER_LIMB_01", "lead": 0.7, "drop": 0.3, "shake": 0.02},
+			"reaction": {"pose": "PLACEHOLDER_POSE_B"}
+		}
+	]
+}

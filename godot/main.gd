@@ -9,6 +9,8 @@ const MINE := "res://my_things/my_things.tscn"
 
 ## Shows the lighter estate that a phone gets. Tick it in the Inspector to see that one on a PC.
 @export var phone_version := false
+## Puts a jointed test figure and a prop in front of the start, to try the character kit: see character_kit/README.md.
+@export var kit_test := false
 
 var estate: EstateScene
 var walker := Walker.new()
@@ -16,6 +18,7 @@ var weather := EstateWeather.new()
 var lamps := NearLamps.new()
 var hud := Hud.new()
 var folk: Folk
+var kit: PlayerKit
 var animations := MyAnimations.new()
 var mirrors: Array[PlaneMirror] = []
 
@@ -58,6 +61,14 @@ func _ready() -> void:
 	_connect()
 	_set_hour(_time, _sky)
 	walker.place(estate.map.room(START))
+	if kit_test:
+		var test := KitSmokeTest.new()
+		add_child(test)
+		test.setup(walker, estate.map)
+	kit = PlayerKit.new()
+	add_child(kit)
+	kit.note.connect(hud.show_note)
+	kit.setup(walker, estate.map)
 	_running = true
 	hud.reveal()
 	hud.show_hint(animations.summary())
