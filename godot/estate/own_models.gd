@@ -1,4 +1,3 @@
-class_name OwnModels
 extends RefCounted
 ## Makes the models that you placed yourself solid: nobody can walk where they stand.
 ## People and animals (all with a skeleton) stay open, and so does what hangs, lies flat like a rug, or is as big as a room.
