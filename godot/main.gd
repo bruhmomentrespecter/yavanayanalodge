@@ -152,6 +152,7 @@ func _add_my_things() -> void:
 		var scene := load(MINE) as PackedScene
 		if scene != null:
 			add_child(scene.instantiate())
+	OwnModels.make_solid(self, estate.map)
 	add_child(animations)
 	animations.setup(self)
 
