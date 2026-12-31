@@ -97,11 +97,11 @@ func build(rooms: Array, stick: TouchStick) -> void:
 	_sit.visible = false
 	_talk.visible = false
 	_build_talk()
-	_hint.text = "Left thumb walks, right thumb looks" if _touch else "WASD or arrows to walk, drag to look, 0 to 9 to jump, Tab for the menu"
+	_hint.text = "Left thumb walks, right thumb looks" if _touch else "Click to look with the mouse, Esc to let go. WASD to walk, 0 to 9 to jump, Tab for the menu"
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hint.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
-	_pin(_hint, Control.PRESET_CENTER_BOTTOM, Vector2(-320, -46), Vector2(640, 30))
+	_pin(_hint, Control.PRESET_CENTER_BOTTOM, Vector2(-420, -100), Vector2(840, 30))
 	_root.move_child(_fade, -1)
 
 
