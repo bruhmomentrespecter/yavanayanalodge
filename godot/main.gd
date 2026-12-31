@@ -4,6 +4,8 @@ extends Node3D
 ## Left thumb walks, right thumb looks. On a PC: WASD, drag to look, Shift runs, F sits, C crouches, Z zooms, T talks, 0 to 9 jump, Tab opens the menu.
 
 const START := "entrance"
+## Loaded by its file, so that it also works before Godot has listed the script's name.
+const Solid := preload("res://estate/own_models.gd")
 ## A scene of your own from an earlier version of this project, if there is one, is still shown.
 const MINE := "res://my_things/my_things.tscn"
 
@@ -152,7 +154,7 @@ func _add_my_things() -> void:
 		var scene := load(MINE) as PackedScene
 		if scene != null:
 			add_child(scene.instantiate())
-	OwnModels.make_solid(self, estate.map)
+	Solid.make_solid(self, estate.map)
 	add_child(animations)
 	animations.setup(self)
 
