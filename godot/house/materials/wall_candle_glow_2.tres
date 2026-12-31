@@ -1,0 +1,9 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://house/shaders/glow.gdshader" id="1_7puy5"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_7puy5")
+shader_parameter/tint = Vector3(2.9325001, 1.81815, 0.87975)
+shader_parameter/flame = 1.0

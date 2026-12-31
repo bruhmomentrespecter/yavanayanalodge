@@ -1,0 +1,18 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://house/shaders/solid.gdshader" id="1_of077"]
+[ext_resource type="Texture2D" path="res://house/textures/traytable.jpg" id="2_wpl1i"]
+[ext_resource type="Texture2D" path="res://house/light_map.res" id="3_815dh"]
+[ext_resource type="Texture2D" path="res://house/textures/traytable_normal.jpg" id="4_7xdhp"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_of077")
+shader_parameter/bake = ExtResource("3_815dh")
+shader_parameter/albedo_map = ExtResource("2_wpl1i")
+shader_parameter/normal_map = ExtResource("4_7xdhp")
+shader_parameter/tint = Vector3(3, 3, 3)
+shader_parameter/emissive = Vector3(0, 0, 0)
+shader_parameter/normal_scale = 1.0
+shader_parameter/gloss = 1.0
+shader_parameter/rough = 0.47

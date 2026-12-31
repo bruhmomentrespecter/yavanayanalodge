@@ -1,0 +1,27 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://estate/walker.gd" id="1_5f1r8"]
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_dkxua"]
+resource_local_to_scene = true
+radius = 0.2
+height = 1.72
+
+[node name="Player" type="CharacterBody3D" unique_id=1080395805]
+wall_min_slide_angle = 0.0
+floor_constant_speed = true
+floor_block_on_wall = false
+floor_max_angle = 1.012291
+floor_snap_length = 0.35
+script = ExtResource("1_5f1r8")
+
+[node name="Body" type="CollisionShape3D" parent="." unique_id=888175029]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.86, 0)
+shape = SubResource("CapsuleShape3D_dkxua")
+
+[node name="Camera" type="Camera3D" parent="." unique_id=793224030]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.62, 0)
+current = true
+fov = 66.0
+near = 0.08
+far = 900.0

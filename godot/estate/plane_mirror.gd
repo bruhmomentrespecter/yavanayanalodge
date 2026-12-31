@@ -3,11 +3,13 @@ extends SubViewport
 ## Draws the estate once more as a flat mirror sees it, just for that mirror. Rests while the mirror is out of sight.
 ## The picture's near edge lies in the mirror itself, so nothing behind or below it gets in the way.
 
+const House := preload("res://house/house.gd")
+
 var on := true
 ## Where you have to be for the mirror to matter.
 var reach := AABB()
 
-var _estate: EstateScene
+var _estate: House
 var _pane: MeshInstance3D
 var _eye: Camera3D
 var _camera := Camera3D.new()
@@ -15,7 +17,7 @@ var _own: Environment
 var _odd := false
 
 
-func setup(estate: EstateScene, pane: MeshInstance3D, eye: Camera3D, area: AABB, pixels: int) -> void:
+func setup(estate: House, pane: MeshInstance3D, eye: Camera3D, area: AABB, pixels: int) -> void:
 	_estate = estate
 	_pane = pane
 	_eye = eye
@@ -35,6 +37,7 @@ func setup(estate: EstateScene, pane: MeshInstance3D, eye: Camera3D, area: AABB,
 	_camera.environment = _own
 	add_child(_camera)
 	(pane.material_override as ShaderMaterial).set_shader_parameter("mirror", get_texture())
+	set_on(true)
 
 
 func _ready() -> void:

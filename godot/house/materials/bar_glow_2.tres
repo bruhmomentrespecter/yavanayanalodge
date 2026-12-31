@@ -1,0 +1,9 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://house/shaders/glow.gdshader" id="1_n382s"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_n382s")
+shader_parameter/tint = Vector3(0.13025, 0.18982, 1.75)
+shader_parameter/neon = 1.0

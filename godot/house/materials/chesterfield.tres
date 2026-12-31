@@ -1,0 +1,18 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://house/shaders/solid.gdshader" id="1_w34cc"]
+[ext_resource type="Texture2D" path="res://house/textures/chesterfield.jpg" id="2_dede1"]
+[ext_resource type="Texture2D" path="res://house/light_map.res" id="3_5xkgg"]
+[ext_resource type="Texture2D" path="res://house/textures/chesterfield_normal.jpg" id="4_aslov"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_w34cc")
+shader_parameter/bake = ExtResource("3_5xkgg")
+shader_parameter/albedo_map = ExtResource("2_dede1")
+shader_parameter/normal_map = ExtResource("4_aslov")
+shader_parameter/tint = Vector3(1, 1, 1)
+shader_parameter/emissive = Vector3(0, 0, 0)
+shader_parameter/normal_scale = 1.0
+shader_parameter/gloss = 1.0
+shader_parameter/rough = 0.87

@@ -1,0 +1,18 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://house/shaders/solid.gdshader" id="1_l2n0r"]
+[ext_resource type="Texture2D" path="res://house/textures/teaset.jpg" id="2_c372v"]
+[ext_resource type="Texture2D" path="res://house/light_map.res" id="3_3r748"]
+[ext_resource type="Texture2D" path="res://house/textures/teaset_normal.jpg" id="4_dm1lw"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_l2n0r")
+shader_parameter/bake = ExtResource("3_3r748")
+shader_parameter/albedo_map = ExtResource("2_c372v")
+shader_parameter/normal_map = ExtResource("4_dm1lw")
+shader_parameter/tint = Vector3(1, 1, 1)
+shader_parameter/emissive = Vector3(0, 0, 0)
+shader_parameter/normal_scale = 1.0
+shader_parameter/gloss = 1.0
+shader_parameter/rough = 0.09

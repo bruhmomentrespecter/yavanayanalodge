@@ -2,7 +2,9 @@ class_name Hud
 extends CanvasLayer
 ## Everything on the screen: the name of the room, the menu, the buttons for the thumbs, and what people say.
 
-signal room_picked(room: Dictionary)
+const Room := preload("res://house/room.gd")
+
+signal room_picked(room: Room)
 signal time_picked(time: String)
 signal weather_picked(weather: String)
 signal mute_pressed
@@ -67,7 +69,7 @@ func _init() -> void:
 
 
 ## Once the estate is there.
-func build(rooms: Array, stick: TouchStick) -> void:
+func build(rooms: Array[Room], stick: TouchStick) -> void:
 	_root.add_child(stick)
 	_root.move_child(stick, 0)
 	var title := VBoxContainer.new()
@@ -156,10 +158,10 @@ func show_menu(on: bool) -> void:
 	_open.text = "Close" if on else "Rooms"
 
 
-func set_room(room: Dictionary) -> void:
-	_where.text = (str(int(room.n)) + "  " if int(room.n) > 0 else "") + str(room.name)
+func set_room(room: Room) -> void:
+	_where.text = (str(room.number) + "  " if room.number > 0 else "") + room.title()
 	plan.here = room
-	_mark("room", room.id)
+	_mark("room", room.title())
 
 
 func set_here(at: Vector3, yaw: float) -> void:
@@ -255,7 +257,7 @@ func _input(event: InputEvent) -> void:
 			return
 
 
-func _build_menu(rooms: Array) -> void:
+func _build_menu(rooms: Array[Room]) -> void:
 	_pin(_menu, Control.PRESET_TOP_RIGHT, Vector2(-390, 76), Vector2(360, 560))
 	_menu.anchor_bottom = 1.0
 	_menu.offset_bottom = -20.0
@@ -268,7 +270,7 @@ func _build_menu(rooms: Array) -> void:
 	list.add_theme_constant_override("separation", 8)
 	scroll.add_child(list)
 	plan.rooms = rooms
-	plan.picked.connect(func(room: Dictionary) -> void: room_picked.emit(room))
+	plan.picked.connect(func(room: Room) -> void: room_picked.emit(room))
 	list.add_child(plan)
 	_row(list, "time", {"day": "Day", "dusk": "Dusk", "night": "Night"}, func(t: String) -> void: time_picked.emit(t))
 	_row(list, "weather", {"off": "No rain", "misty": "Misty", "light": "Light", "heavy": "Heavy"}, func(w: String) -> void: weather_picked.emit(w))
@@ -278,11 +280,11 @@ func _build_menu(rooms: Array) -> void:
 	_toggle(list, "sharpness", "Sharpness: full", func() -> void: sharpness_pressed.emit())
 	_toggle(list, "glow", "Glow round lights: off", func() -> void: glow_pressed.emit())
 	_groups["room"] = {}
-	for r: Dictionary in rooms:
-		var button := _button((str(int(r.n)) if int(r.n) > 0 else "·") + "   " + str(r.name), func() -> void: room_picked.emit(r))
+	for r in rooms:
+		var button := _button((str(r.number) if r.number > 0 else "·") + "   " + r.title(), func() -> void: room_picked.emit(r))
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		button.custom_minimum_size.y = 46
-		_groups["room"][r.id] = button
+		_groups["room"][r.title()] = button
 		list.add_child(button)
 
 

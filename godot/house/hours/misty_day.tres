@@ -1,0 +1,51 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://house/hour.gd" id="1_xrjn2"]
+[ext_resource type="Material" path="res://house/materials/paper_screen_2.tres" id="2_ifkgk"]
+[ext_resource type="Material" path="res://house/materials/crystal_chandelier.tres" id="3_hpieb"]
+[ext_resource type="Material" path="res://house/materials/table_lamp_glow.tres" id="4_3v82v"]
+[ext_resource type="Material" path="res://house/materials/wall_candle_glow.tres" id="5_grw0x"]
+[ext_resource type="Material" path="res://house/materials/fireplace_glow.tres" id="6_acjqn"]
+[ext_resource type="Material" path="res://house/materials/bar_glow.tres" id="7_gnrq1"]
+[ext_resource type="Material" path="res://house/materials/bar_glow_2.tres" id="8_6fvy0"]
+[ext_resource type="Material" path="res://house/materials/house_lower_level_glow.tres" id="9_gyaj6"]
+[ext_resource type="Material" path="res://house/materials/wall_candle_glow_2.tres" id="10_rwonf"]
+[ext_resource type="Material" path="res://house/materials/house_lower_level_glow_2.tres" id="11_lcdt5"]
+
+[resource]
+script = ExtResource("1_xrjn2")
+sky = Vector3(1.2958, 1.42195, 1.48023)
+ground = Vector3(0.30632, 0.33037, 0.24557)
+sun = Vector3(0.05341, 0.05447, 0.05134)
+sun_disc = Vector3(0.23739, 0.24209, 0.22816)
+lantern = Vector3(2.45, 1.35243, 0.68329)
+daylight_indoors = 1.15
+lamps = 1.4
+exposure = 1.04
+zenith = Vector3(0.389, 0.44008, 0.45653)
+horizon = Vector3(0.44728, 0.4987, 0.51058)
+far_hills = Vector3(0.06175, 0.0912, 0.07662)
+mist_from = 3.0
+mist_to = 58.0
+rain = 0.32
+wetness = 0.55
+ripples = 0.12
+volume = 0.2
+drop_length = 0.05
+drop_speed = 2.6
+drop_strength = 0.3
+wind = 0.35
+tints = Dictionary[ShaderMaterial, Vector3]({
+ExtResource("4_3v82v"): Vector3(1.5, 0.9, 0.405),
+ExtResource("5_grw0x"): Vector3(1.3570763, 0.67853814, 0.27141526),
+ExtResource("6_acjqn"): Vector3(2.6, 0.5, 0.06),
+ExtResource("7_gnrq1"): Vector3(0.86612, 0.05, 1.45),
+ExtResource("8_6fvy0"): Vector3(0.13025, 0.18982, 1.75),
+ExtResource("9_gyaj6"): Vector3(1.5, 0.5, 0.2),
+ExtResource("10_rwonf"): Vector3(2.9325001, 1.81815, 0.87975),
+ExtResource("11_lcdt5"): Vector3(0.00368, 0.00212, 0.00152)
+})
+shines = Dictionary[ShaderMaterial, Vector3]({
+ExtResource("2_ifkgk"): Vector3(0.16139, 0.13028, 0.07425),
+ExtResource("3_hpieb"): Vector3(0.13705, 0.09761, 0.24034)
+})

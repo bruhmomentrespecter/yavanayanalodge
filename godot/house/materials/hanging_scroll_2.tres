@@ -1,0 +1,14 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://house/shaders/solid.gdshader" id="1_lik30"]
+[ext_resource type="Texture2D" path="res://house/textures/hanging_scroll_2.jpg" id="2_0g8kn"]
+[ext_resource type="Texture2D" path="res://house/light_map.res" id="3_f157q"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_lik30")
+shader_parameter/bake = ExtResource("3_f157q")
+shader_parameter/albedo_map = ExtResource("2_0g8kn")
+shader_parameter/tint = Vector3(1.8, 1.8, 1.8)
+shader_parameter/emissive = Vector3(0, 0, 0)
+shader_parameter/rough = 0.85

@@ -1,0 +1,9 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://house/shaders/haze.gdshader" id="1_db5mr"]
+
+[resource]
+render_priority = 1
+shader = ExtResource("1_db5mr")
+shader_parameter/grain = 0.017
+shader_parameter/o = 40.0

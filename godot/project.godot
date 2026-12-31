@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="Yavanaya Lodge"
-run/main_scene="res://main.tscn"
+run/main_scene="res://lodge.tscn"
 config/features=PackedStringArray("4.8", "Mobile")
 
 [display]
@@ -74,22 +74,6 @@ far_hills={
 "type": "vec3",
 "value": Vector3(0.06, 0.09, 0.08)
 }
-spot_a={
-"type": "vec3",
-"value": Vector3(0, 0, 0)
-}
-spot_b={
-"type": "vec3",
-"value": Vector3(0, 0, 0)
-}
-spot_a_color={
-"type": "vec3",
-"value": Vector3(0, 0, 0)
-}
-spot_b_color={
-"type": "vec3",
-"value": Vector3(0, 0, 0)
-}
 day_in={
 "type": "float",
 "value": 1.15
@@ -117,20 +101,4 @@ wetness={
 ripples={
 "type": "float",
 "value": 0.0
-}
-spot_c={
-"type": "vec3",
-"value": Vector3(0, 0, 0)
-}
-spot_d={
-"type": "vec3",
-"value": Vector3(0, 0, 0)
-}
-spot_c_color={
-"type": "vec3",
-"value": Vector3(0, 0, 0)
-}
-spot_d_color={
-"type": "vec3",
-"value": Vector3(0, 0, 0)
 }

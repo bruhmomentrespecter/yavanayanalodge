@@ -1,0 +1,18 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://house/shaders/solid.gdshader" id="1_knj3j"]
+[ext_resource type="Texture2D" path="res://house/textures/mossy_pedestal_2.jpg" id="2_wmuv8"]
+[ext_resource type="Texture2D" path="res://house/light_map.res" id="3_4i4tb"]
+[ext_resource type="Texture2D" path="res://house/textures/mossy_pedestal_2_normal.jpg" id="4_oj272"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_knj3j")
+shader_parameter/bake = ExtResource("3_4i4tb")
+shader_parameter/albedo_map = ExtResource("2_wmuv8")
+shader_parameter/normal_map = ExtResource("4_oj272")
+shader_parameter/tint = Vector3(1.77008, 2.06061, 2.30919)
+shader_parameter/emissive = Vector3(0, 0, 0)
+shader_parameter/normal_scale = 1.1
+shader_parameter/moss = 1.0
+shader_parameter/rough = 0.9

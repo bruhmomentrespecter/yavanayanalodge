@@ -2,3 +2,5 @@
 *.glb binary
 *.jpg binary
 *.png binary
+*.res binary
+*.mp3 binary

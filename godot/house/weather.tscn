@@ -1,0 +1,35 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://estate/estate_weather.gd" id="1_w1lfo"]
+[ext_resource type="Material" path="res://house/materials/rain.tres" id="2_k8duh"]
+[ext_resource type="MultiMesh" path="res://house/meshes/rain_drops.res" id="3_u3nns"]
+[ext_resource type="Material" path="res://house/materials/splash.tres" id="4_obbo3"]
+[ext_resource type="MultiMesh" path="res://house/meshes/rain_splashes.res" id="5_xmj6w"]
+[ext_resource type="AudioStream" path="res://estate/sound/rain_open.mp3" id="6_xpiqt"]
+[ext_resource type="AudioStream" path="res://estate/sound/rain_wood.mp3" id="7_dgawn"]
+
+[node name="Weather" type="Node3D" unique_id=860018304]
+script = ExtResource("1_w1lfo")
+
+[node name="Rain" type="MultiMeshInstance3D" parent="." unique_id=489260321]
+visible = false
+layers = 2
+material_override = ExtResource("2_k8duh")
+custom_aabb = AABB(-200, -60, -200, 400, 120, 400)
+multimesh = ExtResource("3_u3nns")
+
+[node name="Splashes" type="MultiMeshInstance3D" parent="." unique_id=2048323432]
+visible = false
+layers = 2
+material_override = ExtResource("4_obbo3")
+custom_aabb = AABB(-200, -60, -200, 400, 120, 400)
+multimesh = ExtResource("5_xmj6w")
+
+[node name="Rain in the open" type="AudioStreamPlayer" parent="." unique_id=609499738]
+stream = ExtResource("6_xpiqt")
+volume_db = -80.0
+bus = &"OpenRain"
+
+[node name="Rain on the roof" type="AudioStreamPlayer" parent="." unique_id=2035476124]
+stream = ExtResource("7_dgawn")
+volume_db = -80.0

@@ -1,0 +1,17 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://house/shaders/solid.gdshader" id="1_pum6s"]
+[ext_resource type="Texture2D" path="res://house/textures/house_private_show_room.jpg" id="2_0r3lf"]
+[ext_resource type="Texture2D" path="res://house/light_map.res" id="3_wfuv0"]
+[ext_resource type="Texture2D" path="res://house/textures/house_private_show_room_normal.jpg" id="4_nlvfm"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_pum6s")
+shader_parameter/bake = ExtResource("3_wfuv0")
+shader_parameter/albedo_map = ExtResource("2_0r3lf")
+shader_parameter/normal_map = ExtResource("4_nlvfm")
+shader_parameter/tint = Vector3(1.7241, 1.83127, 1.56599)
+shader_parameter/emissive = Vector3(0, 0, 0)
+shader_parameter/normal_scale = 1.0
+shader_parameter/rough = 0.85

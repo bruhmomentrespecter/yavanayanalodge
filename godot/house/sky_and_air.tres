@@ -1,0 +1,24 @@
+[gd_resource type="Environment" format=3]
+
+[ext_resource type="Material" path="res://house/materials/sky.tres" id="1_f81pd"]
+
+[sub_resource type="Sky" id="Sky_1mbhi"]
+sky_material = ExtResource("1_f81pd")
+radiance_size = 0
+
+[resource]
+background_mode = 2
+sky = SubResource("Sky_1mbhi")
+ambient_light_source = 2
+ambient_light_color = Color(1.0310544, 1.0186166, 1.0057607, 1)
+reflected_light_source = 1
+tonemap_mode = 3
+tonemap_exposure = 0.962963
+tonemap_white = 8.0
+fog_enabled = true
+fog_mode = 1
+fog_light_color = Color(0.70588166, 0.7411756, 0.7490225, 1)
+fog_density = 1.0
+fog_sky_affect = 0.0
+fog_depth_begin = 14.0
+fog_depth_end = 175.0

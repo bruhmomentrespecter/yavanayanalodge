@@ -1,0 +1,17 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://house/shaders/solid.gdshader" id="1_hi8ap"]
+[ext_resource type="Texture2D" path="res://house/textures/alcove.jpg" id="2_4q4x5"]
+[ext_resource type="Texture2D" path="res://house/light_map.res" id="3_j1t5c"]
+[ext_resource type="Texture2D" path="res://house/textures/alcove_normal.jpg" id="4_t1x6p"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_hi8ap")
+shader_parameter/bake = ExtResource("3_j1t5c")
+shader_parameter/albedo_map = ExtResource("2_4q4x5")
+shader_parameter/normal_map = ExtResource("4_t1x6p")
+shader_parameter/tint = Vector3(1.75456, 1.31372, 0.9033)
+shader_parameter/emissive = Vector3(0, 0, 0)
+shader_parameter/normal_scale = 0.9
+shader_parameter/rough = 0.36

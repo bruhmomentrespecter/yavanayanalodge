@@ -1,0 +1,12 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://house/shaders/solid.gdshader" id="1_felgv"]
+[ext_resource type="Texture2D" path="res://house/light_map.res" id="2_1apkt"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_felgv")
+shader_parameter/bake = ExtResource("2_1apkt")
+shader_parameter/tint = Vector3(1.5, 1.5, 1.5)
+shader_parameter/emissive = Vector3(0, 0, 0)
+shader_parameter/rough = 0.28

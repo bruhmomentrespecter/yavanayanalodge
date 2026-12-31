@@ -1,0 +1,10 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://house/shaders/glow.gdshader" id="1_x68ey"]
+[ext_resource type="Texture2D" path="res://house/textures/table_lamp_glow.jpg" id="2_1eqk2"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_x68ey")
+shader_parameter/albedo_map = ExtResource("2_1eqk2")
+shader_parameter/tint = Vector3(1.5, 0.9, 0.405)

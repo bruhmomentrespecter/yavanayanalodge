@@ -1,0 +1,12 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://house/shaders/solid.gdshader" id="1_tcx1c"]
+[ext_resource type="Texture2D" path="res://house/light_map.res" id="2_f37xu"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_tcx1c")
+shader_parameter/bake = ExtResource("2_f37xu")
+shader_parameter/tint = Vector3(0.02315, 0.01033, 0.00518)
+shader_parameter/emissive = Vector3(0, 0, 0)
+shader_parameter/rough = 0.5

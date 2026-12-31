@@ -1,0 +1,18 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://house/shaders/solid.gdshader" id="1_cio2b"]
+[ext_resource type="Texture2D" path="res://house/textures/oak1.jpg" id="2_de1xm"]
+[ext_resource type="Texture2D" path="res://house/light_map.res" id="3_wqv2t"]
+[ext_resource type="Texture2D" path="res://house/textures/oak1_normal.jpg" id="4_nxowg"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_cio2b")
+shader_parameter/bake = ExtResource("3_wqv2t")
+shader_parameter/albedo_map = ExtResource("2_de1xm")
+shader_parameter/normal_map = ExtResource("4_nxowg")
+shader_parameter/tint = Vector3(1, 1, 1)
+shader_parameter/emissive = Vector3(0, 0, 0)
+shader_parameter/normal_scale = 1.0
+shader_parameter/moss = 1.0
+shader_parameter/rough = 0.95

@@ -1,0 +1,8 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://house/shaders/sky.gdshader" id="1_wyuv1"]
+[ext_resource type="Texture2D" path="res://house/textures/sky.jpg" id="2_0hiih"]
+
+[resource]
+shader = ExtResource("1_wyuv1")
+shader_parameter/photo = ExtResource("2_0hiih")
