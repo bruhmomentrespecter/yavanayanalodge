@@ -8,6 +8,9 @@ extends Node3D
 func _ready() -> void:
 	if Engine.is_editor_hint():
 		_build.call_deferred()
+	elif get_tree().current_scene == owner:
+		# this scene was started by itself: run the whole game instead, which loads it
+		get_tree().change_scene_to_file.call_deferred("res://main.tscn")
 	else:
 		queue_free()
 

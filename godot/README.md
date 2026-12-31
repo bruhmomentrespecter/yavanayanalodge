@@ -23,6 +23,8 @@ There are two versions of the estate. Phones get `world/`; a PC gets `world_pc/`
 
 Press F5 once: that makes `my_things/my_things.tscn`. Open it, and the 3D view shows the estate with a marker in every room. Copy a `.glb` into `my_things/` and drag it onto a room in the Scene list; it lands on that room's floor. Move, turn and scale it, save, press F5.
 
+Animated models start by themselves with their first animation and repeat it. To choose another, right-click the model, tick **Editable Children**, click its AnimationPlayer and set Autoplay. In the game, N plays the next animation of the nearest model and M stops it.
+
 `my_things/` is not part of the repository, so nothing in it is uploaded.
 
 A model saved as `figure/figure.glb`, also left out of the repository, takes the place of the bowing figure in the garden living room.
