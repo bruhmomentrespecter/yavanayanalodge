@@ -1,6 +1,6 @@
 class_name MyAnimations
 extends Node
-## Brings the animated models of your own scene to life. A model's first animation starts by itself and repeats, unless you chose one with
+## Brings the animated models that you put into the scene to life. A model's first animation starts by itself and repeats, unless you chose one with
 ## Autoplay in the editor or steer the model with an AnimationTree. N plays the next one of the model nearest to you, M stops it or lets it go on.
 
 const REACH := 12.0
@@ -27,7 +27,7 @@ func setup(things: Node) -> void:
 func summary() -> String:
 	if _players.is_empty():
 		return ""
-	return "%d animated in my_things. Near one: N next animation, M stop" % _players.size()
+	return "%d animated. Near one: N next animation, M stop" % _players.size()
 
 
 ## Plays the next animation of the nearest model, and says which.

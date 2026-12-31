@@ -1,16 +1,16 @@
 extends Node3D
 ## The estate: puts the house, the walker, the weather, the people and the menu together.
+## The house and all that is in it are the nodes of main.tscn; put models of your own there too.
 ## Left thumb walks, right thumb looks. On a PC: WASD, drag to look, Shift runs, F sits, C crouches, Z zooms, T talks, 0 to 9 jump, Tab opens the menu.
 
 const START := "entrance"
-## Your own scene, kept on your own computer. It starts as a copy of the other one.
+## A scene of your own from an earlier version of this project, if there is one, is still shown.
 const MINE := "res://my_things/my_things.tscn"
-const MINE_START := "res://my_things_start.tscn"
 
 ## Shows the lighter estate that a phone gets. Tick it in the Inspector to see that one on a PC.
 @export var phone_version := false
 
-var estate := EstateScene.new()
+var estate: EstateScene
 var walker := Walker.new()
 var weather := EstateWeather.new()
 var lamps := NearLamps.new()
@@ -34,9 +34,12 @@ func _ready() -> void:
 	# let the first picture through before the long work
 	await get_tree().process_frame
 	await get_tree().process_frame
+	estate = get_node_or_null("Manor") as EstateScene
+	if estate == null:
+		hud.fail("The Manor node is missing from main.tscn.")
+		return
 	if phone_version:
 		estate.light_version = true
-	add_child(estate)
 	var trouble := estate.build()
 	if trouble != "":
 		hud.fail("The estate did not load: %s. Let Godot finish importing, then press F5 again." % trouble)
@@ -137,13 +140,9 @@ func _add_my_things() -> void:
 	if ResourceLoader.exists(MINE):
 		var scene := load(MINE) as PackedScene
 		if scene != null:
-			var things := scene.instantiate()
-			add_child(things)
-			add_child(animations)
-			animations.setup(things)
-	elif OS.has_feature("editor"):
-		DirAccess.make_dir_recursive_absolute(MINE.get_base_dir())
-		DirAccess.copy_absolute(MINE_START, MINE)
+			add_child(scene.instantiate())
+	add_child(animations)
+	animations.setup(self)
 
 
 func _connect() -> void:
