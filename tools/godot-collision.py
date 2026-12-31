@@ -8,6 +8,7 @@ import gzip, json, os
 from collections import deque
 import numpy as np
 from scipy.ndimage import distance_transform_edt
+from scipy.sparse import coo_matrix
 from skimage.measure import approximate_polygon, find_contours
 
 HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'godot', 'estate')
@@ -74,31 +75,35 @@ def reach_out(G, H, steps=9):
     return E
 
 
-def ease(Y, has):
-    """Turns steps into slopes, more where they are higher."""
-    def once(Y):
-        total, count = Y.copy(), np.ones_like(Y)
-        for ax, by in ((0, 1), (0, -1), (1, 1), (1, -1)):
-            there, y = np.roll(has, by, ax), np.roll(Y, by, ax)
-            total += np.where(there, y, 0); count += there
-        return np.where(has, total / count, 0)
+def ease(G):
+    """Turns steps into slopes, more where they are higher. All at once, so that the parts meet without a lip."""
+    there = G > NONE
+    number = np.cumsum(there.ravel()).reshape(G.shape) - 1
+    rows, cols = [], []
+    for ax in (1, 2):
+        A, N = np.moveaxis(G, ax, 1), np.moveaxis(number, ax, 1)
+        for k in range(len(G)):
+            for l in range(len(G)):
+                a, b = A[k, :-1], A[l, 1:]
+                m = (a > NONE) & (b > NONE) & (np.abs(a - b) <= LINK)
+                rows += [N[k, :-1][m]]; cols += [N[l, 1:][m]]
+    a, b = np.concatenate(rows), np.concatenate(cols)
+    y = G[there] / 1000
+    links = coo_matrix((np.ones(2 * len(a)), (np.r_[a, b], np.r_[b, a])), (len(y),) * 2).tocsr()
+    count = 1 + np.asarray(links.sum(1)).ravel()
     for _ in range(4):
-        Y = once(Y)
-    for _ in range(120):
-        hard = np.zeros_like(has)
-        for ax in (0, 1):
-            d = np.abs(np.diff(Y, axis=ax)) * (np.take(has, range(1, has.shape[ax]), ax) & np.take(has, range(has.shape[ax] - 1), ax))
-            steep = np.zeros_like(has)
-            s = d > STEEP
-            if ax == 0: steep[1:] |= s; steep[:-1] |= s
-            else: steep[:, 1:] |= s; steep[:, :-1] |= s
-            hard |= steep
-        if not hard.any():
+        y = (y + links @ y) / count
+    for _ in range(200):
+        s = np.abs(y[a] - y[b]) > STEEP
+        if not s.any():
             break
+        hard = np.zeros(len(y)); hard[a[s]] = hard[b[s]] = 1
         for _ in range(2):
-            hard = hard | np.roll(hard, 1, 0) | np.roll(hard, -1, 0) | np.roll(hard, 1, 1) | np.roll(hard, -1, 1)
-        Y = np.where(hard & has, once(Y), Y)
-    return Y
+            hard = hard + links @ hard
+        y = np.where(hard > 0, (y + links @ y) / count, y)
+    out = np.zeros(G.shape)
+    out[there] = y
+    return out
 
 
 def floor_faces(Y, keep, X0, Z0, S):
@@ -127,6 +132,7 @@ def floor_faces(Y, keep, X0, Z0, S):
 
 def build():
     q, G = load()
+    soft = ease(G)
     S, floors, walls = q['cell'], [], []
     for H in sheets_of(G):
         own = np.argwhere(H != NONE)
@@ -134,7 +140,9 @@ def build():
         cut = (slice(lo[0], hi[0]), slice(lo[1], hi[1]))
         E = reach_out(G[(slice(None),) + cut], H[cut])
         has, mine = E != NONE, H[cut] != NONE
-        Y = ease(np.where(has, E / 1000, 0.), has)
+        # the same place in the layer it came from
+        which = np.argmax(G[(slice(None),) + cut] == E, axis=0)
+        Y = np.take_along_axis(soft[(slice(None),) + cut], which[None], 0)[0]
         far, near = distance_transform_edt(~has, return_indices=True)
         Y, mine = Y[near[0], near[1]], mine[near[0], near[1]]
         X0, Z0 = q['x'] + lo[1] * S, q['z'] + lo[0] * S

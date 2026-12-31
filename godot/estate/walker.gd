@@ -19,7 +19,7 @@ const ZOOM := 2.4
 const JUMP := 3.9
 const GRAVITY := 11.0
 const WIDTH := 0.2           # half of it
-const LOST := -40.0
+const LOST := -20.0         # below the lowest floor
 
 var camera := Camera3D.new()
 var stick := TouchStick.new()
@@ -72,6 +72,8 @@ func setup(map: EstateMap, seats: Array) -> void:
 	floor_max_angle = deg_to_rad(58.0)
 	floor_snap_length = 0.35
 	wall_min_slide_angle = 0.0
+	floor_constant_speed = true
+	floor_block_on_wall = false
 
 
 func place(room: Dictionary) -> void:
