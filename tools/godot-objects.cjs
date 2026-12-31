@@ -69,7 +69,7 @@ piece("box('cedar',14.1,.13,-2.05,5.4,.26,1.05);", 'Long sofa', "for(const [x,c]
 piece("  for(const [o,ry] of [[-.7,.22],[0,0],[.7,-.22]])", 'Lattice screen', "\n  // stage: turned and fluted base");
 piece("  add('walnut',lathe([[sr+.06,0],", 'Stage', "\n  // ceiling: dark coffers");
 piece("  for(const [R,n,len] of [[1.12,", 'Crystal chandelier', "\n  // velvet chairs in an arc");
-piece("box('lacquer',x-s*.02,1.7,z,.03,.34,.11", 'Brass wall light', "}\n  // herringbone parquet");
+piece("box('lacquer',...at(-.02,1.7),turn", 'Brass wall light', "}\n  // herringbone parquet");
 piece("  box('walnut',1.0,.54,1.6,.46,1.04,2.1", 'Bar', "\n  for(const y of [1.45,1.85])for(let i=0;i<11;i++)bottle(");
 piece("add('lacquer',new THREE.TorusGeometry(R,.035,6,56)", 'Candle wheel', "}limb('lacquer',[cx,y+7.6,cz],[cx,top,cz]");
 piece("{const [bx,bz]=at(a,0,9.03);prop('bed'", 'Bed', "\n      skip(1);\n      for(const q of [-1,1]){{const [nx,nz]");

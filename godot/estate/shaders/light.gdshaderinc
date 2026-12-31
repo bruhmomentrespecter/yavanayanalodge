@@ -64,9 +64,15 @@ vec3 light_at(vec3 at, vec3 n) {
 	float up = clamp(at.y / max(roof_y, 0.1), 0.0, 1.0);
 	float open = mix(bk.r, 1.0, max(bk.b, smoothstep(3.5, 6.5, at.y)));
 	vec3 e = mix(ground_light, sky_light, 0.5 * n.y + 0.5) * mix(open, (0.13 + bk.r * (1.0 - 0.4 * up)) * day_in, inside);
-	// show room and its two back rooms
+	// show room and its back room
 	vec3 sp = at + n * 0.12;
-	float show = step(0.2, sp.x) * step(sp.x, 7.3) * step(0.0, sp.z) * max(step(sp.z, 8.5), step(sp.z, 11.9) * step(1.15, abs(sp.x - 3.6))) * step(-0.2, sp.y) * step(sp.y, 3.1);
+	float show = step(0.2, sp.x) * step(sp.x, 7.3) * step(0.0, sp.z) * step(-0.2, sp.y) * step(sp.z, 11.9);
+	if (sp.z > 8.5) {   // the back room lies over the stairs, and its middle is open to the attic
+		float side = abs(sp.x - 3.6);
+		show *= step(side > 1.15 ? -0.2 : (sp.z < 10.95 ? 0.5 : 1.36), sp.y) * step(sp.y, max(3.1, sp.z < 10.85 ? 4.42 - 0.417 * side : 0.0));
+	} else {
+		show *= step(sp.y, 3.1);
+	}
 	vec3 glow = lamp;
 	float more = 1.0;
 	if (show > 0.5) {

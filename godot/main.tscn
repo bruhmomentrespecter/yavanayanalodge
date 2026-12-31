@@ -2097,27 +2097,25 @@ shape = &"velvet_curtain~2"
 metadata/_edit_lock_ = true
 
 [node name="Brass wall light 5" type="MeshInstance3D" parent="Manor/House and garden/Private show room"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.6, 1.53, 10.15)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.6, 2.13, 10.15)
 script = ExtResource("3")
 shape = &"brass_wall_light~5"
-lamps = PackedInt32Array(140)
-lamps_at = PackedVector3Array(0.74, 0.37, 0.15)
 metadata/_edit_lock_ = true
 
 [node name="Brass wall light 6" type="MeshInstance3D" parent="Manor/House and garden/Private show room"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.1, 1.53, 10.15)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.75, 2.13, 11.5)
 script = ExtResource("3")
 shape = &"brass_wall_light~6"
 metadata/_edit_lock_ = true
 
 [node name="Brass wall light 7" type="MeshInstance3D" parent="Manor/House and garden/Private show room"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.1, 1.53, 10.15)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.75, 2.13, 11.5)
 script = ExtResource("3")
 shape = &"brass_wall_light~7"
 metadata/_edit_lock_ = true
 
 [node name="Brass wall light 8" type="MeshInstance3D" parent="Manor/House and garden/Private show room"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.9, 1.53, 10.15)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.9, 2.13, 10.15)
 script = ExtResource("3")
 shape = &"brass_wall_light~8"
 metadata/_edit_lock_ = true
@@ -2149,7 +2147,7 @@ shape = &"hanging_scroll~6"
 metadata/_edit_lock_ = true
 
 [node name="Hanging lantern" type="MeshInstance3D" parent="Manor/House and garden/Stairs to the lower level"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.6, 0.15, 10.4)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.6, -0.23, 10.4)
 script = ExtResource("3")
 shape = &"hanging_lantern~27"
 lamps = PackedInt32Array(61)

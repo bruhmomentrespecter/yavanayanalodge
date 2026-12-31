@@ -5,7 +5,7 @@ extends RefCounted
 
 const BLOCKED := -32768
 const SHOW_ROOM := Rect2(0.2, 0.0, 7.1, 8.5)      # x, z
-const BACK_ROOMS: Array[Rect2] = [Rect2(0.2, 8.5, 2.3, 3.35), Rect2(4.7, 8.5, 2.6, 3.35)]   # behind the curtains beside its mirror
+const BACK_ROOM := Rect2(0.2, 8.5, 7.1, 3.35)    # behind its mirror, over the stairs down
 const LOWEST := -13.2                              # the lower level's three galleries stand 3.2 m apart
 const GALLERY := 3.2
 const ROOM_FOR_ONE := 0.27
@@ -130,7 +130,14 @@ func in_lower(at: Vector3) -> bool:
 
 func in_show_room(at: Vector3) -> bool:
 	var here := Vector2(at.x, at.z)
-	return at.y > -1.0 and (SHOW_ROOM.has_point(here) or BACK_ROOMS[0].has_point(here) or BACK_ROOMS[1].has_point(here))
+	return (at.y > -1.0 and SHOW_ROOM.has_point(here)) or (at.y > 0.0 and BACK_ROOM.has_point(here))
+
+
+## Whether the floor of the back room lies between two places.
+func floor_between(one: Vector3, other: Vector3) -> bool:
+	if not BACK_ROOM.has_point(Vector2(one.x, one.z)) and not BACK_ROOM.has_point(Vector2(other.x, other.z)):
+		return false
+	return in_show_room(one) != in_show_room(other)
 
 
 ## On the lower level: x is the sector (0 to 11), y the distance outwards from the middle.

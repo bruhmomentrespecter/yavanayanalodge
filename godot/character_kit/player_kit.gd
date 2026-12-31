@@ -154,7 +154,7 @@ func _in_the_open(thing: Interactable) -> bool:
 		var one := _map.lower_cell(here)
 		var other := _map.lower_cell(there)
 		return one == other or one == -1 or other == -1
-	return _map.in_view(Vector2(here.x, here.z), Vector2(there.x, there.z))
+	return _map.in_view(Vector2(here.x, here.z), Vector2(there.x, there.z)) and not _map.floor_between(here, there)
 
 
 func _on_focus(thing: Interactable) -> void:
