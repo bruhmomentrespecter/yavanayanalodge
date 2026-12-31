@@ -81,6 +81,8 @@ func _process(delta: float) -> void:
 	_wait = 0.25
 	estate.light_ordinary(at)
 	_ease(0.25)
+	if not OS.has_feature("mobile") and not get_window().has_focus():
+		hud.show_note("The keyboard is not in the game: click here", 0.6)
 	var room := estate.map.room_at(at)
 	if not is_same(room, _room):
 		_room = room
@@ -160,9 +162,7 @@ func _connect() -> void:
 		_chosen = true
 		_set_sharp((_sharp + 1) % 3))
 	hud.glow_pressed.connect(_toggle_glow)
-	walker.tapped.connect(func(where: Vector2) -> void:
-		if folk != null and folk.visible and not hud.talking:
-			_speak_to(folk.under_ray(walker.camera.project_ray_origin(where), walker.camera.project_ray_normal(where), walker.at)))
+	walker.tapped.connect(_tapped)
 	hud.sit_pressed.connect(walker.toggle_seat)
 	hud.zoom_pressed.connect(walker.toggle_zoom)
 	hud.crouch_pressed.connect(walker.toggle_low)
@@ -200,6 +200,20 @@ func _toggle_glow() -> void:
 	estate.environment.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
 	estate.environment.glow_hdr_threshold = 1.05
 	hud.set_toggle("glow", "Glow round lights: " + ("on" if on else "off"), false)
+
+
+## A click talks to whoever stands there, else it locks the mouse for looking.
+func _tapped(where: Vector2, by_mouse: bool) -> void:
+	if hud.talking:
+		return
+	var person: Folk.Person = null
+	if folk != null and folk.visible:
+		person = folk.under_ray(walker.camera.project_ray_origin(where), walker.camera.project_ray_normal(where), walker.at)
+	if person != null:
+		_speak_to(person)
+	elif by_mouse and not walker.is_locked():
+		hud.show_menu(false)
+		walker.lock_mouse(true)
 
 
 func _set_sharp(step_down: int) -> void:

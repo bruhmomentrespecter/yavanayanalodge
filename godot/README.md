@@ -2,7 +2,7 @@
 
 A Godot 4.8 project, Mobile renderer. Import `project.godot` and press F5.
 
-WASD walks, drag looks, Shift runs, F sits, C crouches, Z zooms, T talks, 0 to 9 jump to a room, Tab opens the menu. On a touch screen the left thumb walks and the right thumb looks.
+A click locks the mouse for looking and Esc frees it (or drag to look). WASD walks, Shift runs, F sits, C crouches, Z zooms, T talks, 0 to 9 jump to a room, Tab opens the menu. On a touch screen the left thumb walks and the right thumb looks.
 
 - `main.gd`: puts everything together
 - `estate/estate_scene.gd`: geometry, materials, light and sky

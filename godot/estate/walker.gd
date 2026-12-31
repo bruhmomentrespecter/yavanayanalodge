@@ -7,7 +7,7 @@ signal seat_changed(near: bool, sitting: bool)
 signal stance_changed
 signal lock_changed(locked: bool)
 ## A short tap or click on the world, at this point of the screen.
-signal tapped(where: Vector2)
+signal tapped(where: Vector2, by_mouse: bool)
 
 const EYE := 1.62
 const EYE_LOW := 0.9
@@ -139,7 +139,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if not touch.pressed:
 			if touch.index == _look:
 				_look = -1
-				_tap_up(touch.position)
+				_tap_up(touch.position, false)
 			stick.lift(touch.index)
 		elif covered.call(touch.position):
 			pass
@@ -156,13 +156,15 @@ func _unhandled_input(event: InputEvent) -> void:
 			stick.drag(drag.index, drag.position)
 	elif event is InputEventMouseButton and event.device != InputEvent.DEVICE_ID_EMULATION:
 		var click := event as InputEventMouseButton
+		if click.pressed:
+			get_window().grab_focus()   # so that the keys come here too, also inside the editor's Game tab
 		if click.button_index != MOUSE_BUTTON_LEFT:
 			return
 		if not click.pressed:
 			if not is_locked():
-				_tap_up(click.position)
+				_tap_up(click.position, true)
 		elif is_locked():
-			tapped.emit(get_viewport().get_visible_rect().size / 2.0)
+			tapped.emit(get_viewport().get_visible_rect().size / 2.0, true)
 		else:
 			_tap_down(click.position)
 	elif event is InputEventMouseMotion and event.device != InputEvent.DEVICE_ID_EMULATION:
@@ -178,9 +180,9 @@ func _tap_down(where: Vector2) -> void:
 	_tap_time = Time.get_ticks_msec()
 
 
-func _tap_up(where: Vector2) -> void:
+func _tap_up(where: Vector2, by_mouse: bool) -> void:
 	if Time.get_ticks_msec() - _tap_time < 350 and where.distance_to(_tap) < 9.0:
-		tapped.emit(where)
+		tapped.emit(where, by_mouse)
 
 
 func _walk(wish: Vector2, delta: float) -> void:
@@ -203,7 +205,7 @@ func _walk(wish: Vector2, delta: float) -> void:
 ## Goes on, or slides along what is in the way.
 func _step(by: Vector2) -> void:
 	for way: Vector2 in [by, Vector2(by.x, 0.0), Vector2(0.0, by.y), by.rotated(0.7) * 0.6, by.rotated(-0.7) * 0.6, by.rotated(1.2) * 0.6, by.rotated(-1.2) * 0.6]:
-		if way.length() > 0.0005 and not is_nan(_map.floor_at(at.x + way.x, at.z + way.y, at.y)):
+		if way.length() > 0.00001 and not is_nan(_map.floor_at(at.x + way.x, at.z + way.y, at.y)):
 			at.x += way.x
 			at.z += way.y
 			return
