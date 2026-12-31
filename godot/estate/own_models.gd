@@ -1,74 +1,56 @@
 extends RefCounted
-## Makes the models that you placed yourself solid: nobody can walk where they stand.
-## People and animals (all with a skeleton) stay open, and so does what hangs, lies flat like a rug, or is as big as a room.
-## To walk through some other model, add it to the group "walk_through" (Node tab, Groups).
+## Gives collision to whatever you put into the scene, so that the player bumps into it without any set-up.
+## Something that has collision of its own already keeps it. Characters (anything with a skeleton) stay open.
+## To walk through some other thing, add it to the group "walk_through" (Node tab, Groups).
 
 const OPEN := &"walk_through"
-const FLAT := 0.15           # lower than this one steps over it
-const OVERHEAD := 1.8        # parts that start higher than this are out of the way
-const NEAR_FLOOR := 0.6      # a model stands on a floor if it is no further from it than this
-const ROOM_SIZED := 8.0
 
 
 static func make_solid(root: Node, map: EstateMap) -> void:
-	# the parts of each model, for a table may be made of a top and four legs
-	var models := {}
+	for node in root.find_children("*", "CSGShape3D", true, false):
+		var block := node as CSGShape3D
+		if block.is_root_shape() and block.is_visible_in_tree() and not _is_open(block):
+			block.use_collision = true
 	for node in root.find_children("*", "MeshInstance3D", true, false):
 		var part := node as MeshInstance3D
-		if part is EstateThing or part.owner == null or part.mesh == null or not part.is_visible_in_tree():
+		if part is EstateThing or part.owner == null or part.mesh == null or not part.is_visible_in_tree() or _is_open(part):
 			continue
-		var model := _model_of(part)
-		if not _is_open(part, model):
-			models.get_or_add(model, []).append(_corners(part))
-	for model: Node in models:
-		_take_ground(models[model], map)
+		root.add_child(_body_of(part))
+		_keep_people_off(part, map)
 
 
-## A placed .blend or .glb owns its parts; what was put together in a scene stands by itself.
-static func _model_of(part: Node) -> Node:
-	var file := part.owner.scene_file_path.get_extension()
-	return part if file == "tscn" or file == "scn" else part.owner
+## Its own triangles, already in their place and size, as physics does not like bodies that are scaled.
+static func _body_of(part: MeshInstance3D) -> StaticBody3D:
+	var shape := ConcavePolygonShape3D.new()
+	shape.backface_collision = true
+	shape.set_faces(part.global_transform * part.mesh.get_faces())
+	var holder := CollisionShape3D.new()
+	holder.shape = shape
+	var body := StaticBody3D.new()
+	body.name = part.name + " collision"
+	body.add_child(holder)
+	return body
 
 
-static func _is_open(part: Node, model: Node) -> bool:
-	if model is Skeleton3D or not model.find_children("*", "Skeleton3D", true, false).is_empty():
+static func _is_open(part: Node) -> bool:
+	# the parts of a placed .blend or .glb belong to its first node
+	var model := part
+	if part.owner != null and not part.owner.scene_file_path.get_extension() in ["tscn", "scn"]:
+		model = part.owner
+	if not model.find_children("*", "Skeleton3D", true, false).is_empty() or not model.find_children("*", "CollisionShape3D", true, false).is_empty():
 		return true
 	var node := part
 	while node != null:
-		if node.is_in_group(OPEN) or node is Skeleton3D or node is RigidBody3D or node is CharacterBody3D:
+		if node.is_in_group(OPEN) or node is Skeleton3D or node is CollisionObject3D:
 			return true
 		node = node.get_parent()
 	return false
 
 
-## The corners of the box around a part, in the world.
-static func _corners(part: MeshInstance3D) -> PackedVector3Array:
-	var box := part.get_aabb()
-	var corners := PackedVector3Array()
-	for i in 8:
-		corners.append(part.global_transform * box.get_endpoint(i))
-	return corners
-
-
-static func _take_ground(parts: Array, map: EstateMap) -> void:
-	var foot := INF
-	for corners: PackedVector3Array in parts:
-		for corner in corners:
-			foot = minf(foot, corner.y)
-	for corners: PackedVector3Array in parts:
-		var low := corners[0]
-		var high := corners[0]
-		var flat := PackedVector2Array()
-		for corner in corners:
-			low = low.min(corner)
-			high = high.max(corner)
-			flat.append(Vector2(corner.x, corner.z))
-		if high.y - foot < FLAT or low.y - foot > OVERHEAD or maxf(high.x - low.x, high.z - low.z) > ROOM_SIZED:
-			continue
-		# its outline from above, cut into pieces of four corners
-		var edge := Geometry2D.convex_hull(flat)
-		var last := edge.size() - 1
-		var quads := PackedVector2Array()
-		for i in range(1, last, 2):
-			quads.append_array(PackedVector2Array([edge[0], edge[i], edge[mini(i + 1, last)], edge[mini(i + 2, last)]]))
-		map.take_ground(quads, foot, NEAR_FLOOR)
+## The strolling characters go by the plan of the house, so they are told of it too.
+static func _keep_people_off(part: MeshInstance3D, map: EstateMap) -> void:
+	var box := part.global_transform * part.get_aabb()
+	if box.size.y > 0.15 and maxf(box.size.x, box.size.z) < 8.0:
+		var a := box.position
+		var b := box.end
+		map.take_ground(PackedVector2Array([Vector2(a.x, a.z), Vector2(b.x, a.z), Vector2(b.x, b.z), Vector2(a.x, b.z)]), a.y, 0.6)

@@ -29,7 +29,7 @@ What does not: the soft glow and shade that are part of the exported light map, 
 
 `main.tscn` was first written by `tools/godot-scene.cjs`. Running that again puts every thing back and loses all changes.
 
-**`estate/world/` and `estate/world_pc/` are generated** from the web page by `tools/export-godot.cjs`. Do not edit them by hand: the next export replaces them.
+**`estate/world/` and `estate/world_pc/` are generated** from the web page by `tools/export-godot.cjs`. Do not edit them by hand: the next export replaces them. After it, `tools/godot-collision.py` writes `estate/house_collision.tres`, the floors, stairs and walls that stop the player.
 
 There are two versions of the estate. Phones get `world/`; a PC gets `world_pc/`, with sharper pictures, more plants, rounder shapes and four nearby lamps instead of two. To see the phone's on a PC, click the `Main` node in `main.tscn` and tick **Phone Version** in the Inspector.
 
@@ -37,7 +37,9 @@ There are two versions of the estate. Phones get `world/`; a PC gets `world_pc/`
 
 Make a folder `my_things` in the project, copy a `.glb` into it, and drag it from the FileSystem list onto **My models** or into the 3D view of `main.tscn`. Move, turn and scale it (Page Down drops it onto the floor), save, press F5.
 
-Furniture that you place is solid: one cannot walk through it. Characters stay open, and so do hanging things, rugs and anything as big as a room. To walk through some other model, add it to the group `walk_through` (Node tab, Groups). Collision shapes are not needed.
+Whatever you place is solid, a plain box included: the player is an ordinary `CharacterBody3D` and bumps into it. A thing without collision gets some when the game starts; a thing with collision of its own keeps that. Characters stay open. To walk through some other thing, add it to the group `walk_through` (Node tab, Groups).
+
+**`main.tscn` is yours.** Updates leave it alone.
 
 Animated models start by themselves with their first animation and repeat it. To choose another, right-click the model, tick **Editable Children**, click its AnimationPlayer and set Autoplay. In the game, N plays the next animation of the nearest model and M stops it.
 
