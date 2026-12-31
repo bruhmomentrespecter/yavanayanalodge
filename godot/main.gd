@@ -16,6 +16,7 @@ var weather := EstateWeather.new()
 var lamps := NearLamps.new()
 var hud := Hud.new()
 var folk: Folk
+var animations := MyAnimations.new()
 var mirrors: Array[PlaneMirror] = []
 
 var _time := "day"
@@ -56,7 +57,7 @@ func _ready() -> void:
 	walker.place(estate.map.room(START))
 	_running = true
 	hud.reveal()
-	hud.show_hint()
+	hud.show_hint(animations.summary())
 	if not OS.has_feature("mobile"):
 		_toggle_glow()
 
@@ -117,6 +118,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 				hud.hush()
 			else:
 				_talk()
+		KEY_N:
+			hud.show_note(animations.next(walker.at))
+		KEY_M:
+			hud.show_note(animations.stop_or_go(walker.at))
 		KEY_TAB:
 			walker.lock_mouse(false)
 			hud.show_menu(true)
@@ -130,7 +135,10 @@ func _add_my_things() -> void:
 	if ResourceLoader.exists(MINE):
 		var scene := load(MINE) as PackedScene
 		if scene != null:
-			add_child(scene.instantiate())
+			var things := scene.instantiate()
+			add_child(things)
+			add_child(animations)
+			animations.setup(things)
 	elif OS.has_feature("editor"):
 		DirAccess.make_dir_recursive_absolute(MINE.get_base_dir())
 		DirAccess.copy_absolute(MINE_START, MINE)

@@ -45,6 +45,7 @@ var _root := Control.new()
 var _choices: Array = []
 var _pick_buttons: Array[Button] = []
 var _hint := Label.new()
+var _hint_tween: Tween
 var _touch := false
 
 
@@ -105,10 +106,24 @@ func build(rooms: Array, stick: TouchStick) -> void:
 
 
 ## Tells how to walk, for a little while.
-func show_hint() -> void:
-	var tween := create_tween()
-	tween.tween_interval(9.0)
-	tween.tween_property(_hint, "modulate:a", 0.0, 0.6)
+func show_hint(more: String) -> void:
+	_fade_hint(9.0)
+	if more != "":
+		_hint_tween.tween_callback(show_note.bind(more, 9.0))
+
+
+func show_note(text: String, time := 4.0) -> void:
+	_hint.text = text
+	_fade_hint(time)
+
+
+func _fade_hint(time: float) -> void:
+	if _hint_tween != null:
+		_hint_tween.kill()
+	_hint.modulate.a = 1.0
+	_hint_tween = create_tween()
+	_hint_tween.tween_interval(time)
+	_hint_tween.tween_property(_hint, "modulate:a", 0.0, 0.6)
 
 
 func reveal() -> void:
