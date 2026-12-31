@@ -4,6 +4,9 @@ extends ShapeCast3D
 ## A ShapeCast3D with a small ball forgives a slightly wrong aim, and a wall in front hides what is behind it.
 
 signal focus_changed(thing: Interactable)
+## The hand has it, or had it and let it go.
+signal taken(thing: Interactable)
+signal dropped(thing: Interactable)
 
 @export var left: HandReach
 @export var right: HandReach
@@ -11,8 +14,11 @@ signal focus_changed(thing: Interactable)
 @export var aim_radius := 0.1
 
 var focus: Interactable
+## Optional: Callable(thing: Interactable) -> bool, false for what is out of reach, such as behind a wall without a collision shape.
+var allowed := Callable()
 
 var _busy: Dictionary = {}   # hand -> Interactable
+var _has: Dictionary = {}    # hands that have arrived
 
 
 func _ready() -> void:
@@ -29,11 +35,18 @@ func _ready() -> void:
 
 func _physics_process(_delta: float) -> void:
 	var found: Interactable = null
+	var least := INF
 	for i in get_collision_count():
-		var thing := get_collider(i) as Interactable
-		if thing != null and thing.enabled and not _busy.values().has(thing):
+		var thing := _thing_of(get_collider(i))
+		if thing == null or not thing.enabled or _busy.values().has(thing) or (allowed.is_valid() and not allowed.call(thing)):
+			continue
+		var off := to_local(thing.global_position)
+		var beside := Vector2(off.x, off.y).length()   # of several, the one closest to the line of sight
+		if beside < least:
+			least = beside
 			found = thing
-			break
+	if not is_instance_valid(focus):
+		focus = null
 	if found != focus:
 		if is_instance_valid(focus):
 			focus.focused.emit(false)
@@ -54,6 +67,7 @@ func use(side: StringName = &"") -> bool:
 		if hand == null or not hand.reach(to, thing.carry, thing.match_turn):
 			return false
 		_busy[hand] = thing
+		_ignore(thing, true)
 	thing.used.emit(hand)
 	return true
 
@@ -77,12 +91,41 @@ func hand_for(node: Node3D, side: StringName = &"") -> HandReach:
 
 func _on_locked(_target: Node3D, hand: HandReach) -> void:
 	if _busy.has(hand):
-		_busy[hand].held.emit(hand)
+		_has[hand] = true
+		if is_instance_valid(_busy[hand]):
+			_busy[hand].held.emit(hand)
+			taken.emit(_busy[hand])
 
 
 func _on_released(_target: Node3D, hand: HandReach) -> void:
 	if _busy.has(hand):
-		var thing: Interactable = _busy[hand]
+		var was: Variant = _busy[hand]   # it may have been freed, and a typed variable would refuse that
+		var had := _has.erase(hand)
 		_busy.erase(hand)
-		if is_instance_valid(thing):
+		if is_instance_valid(was):
+			var thing: Interactable = was
+			_ignore(thing, false)
 			thing.let_go.emit(hand)
+			if had:
+				dropped.emit(thing)
+
+
+## A thing in the hand must not hide what is behind it.
+func _ignore(thing: Interactable, on: bool) -> void:
+	for part: Node in [thing, thing.target()]:
+		if part is CollisionObject3D:
+			if on:
+				add_exception(part as CollisionObject3D)
+			else:
+				remove_exception(part as CollisionObject3D)
+
+
+## The ball may meet the prop's own body before the Interactable in it.
+static func _thing_of(hit: Object) -> Interactable:
+	if hit is Interactable:
+		return hit as Interactable
+	if hit is Node:
+		for child in (hit as Node).get_children():
+			if child is Interactable:
+				return child as Interactable
+	return null

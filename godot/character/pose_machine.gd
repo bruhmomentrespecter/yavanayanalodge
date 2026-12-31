@@ -20,14 +20,15 @@ var _breath := AnimationNodeAnimation.new()
 var _override := AnimationNodeAnimation.new()
 var _override_mix := AnimationNodeBlend2.new()
 var _library := AnimationLibrary.new()
+var _filtered: Array[NodePath] = []   # what the present override takes over
 
 
 func _ready() -> void:
 	if player == null:
 		return
-	anim_player = get_path_to(player)
 	_library.add_animation("empty", Animation.new())
 	player.add_animation_library(PLACEHOLDER, _library)
+	anim_player = get_path_to(player)   # after the library is there: the tree takes over the player's libraries now
 	_breath.animation = PLACEHOLDER + "/empty"
 	_override.animation = PLACEHOLDER + "/empty"
 	_override_mix.filter_enabled = true
@@ -102,6 +103,9 @@ func set_breath(clip: String, amount := 1.0) -> void:
 ## A clip that takes over the bones named and those below them, over whatever state is active. Set amount to 0 to give them back.
 func set_override(clip: String, bones: PackedStringArray, skeleton: Skeleton3D, amount := 1.0) -> void:
 	if player.has_animation(clip):
+		for path in _filtered:
+			_override_mix.set_filter_path(path, false)
+		_filtered.clear()
 		_override.animation = clip
 		var chosen := PackedInt32Array()
 		for bone in bones:
@@ -115,4 +119,6 @@ func set_override(clip: String, bones: PackedStringArray, skeleton: Skeleton3D, 
 				inside = chosen.has(at)
 				at = skeleton.get_bone_parent(at)
 			_override_mix.set_filter_path(path, inside)
+			if inside:
+				_filtered.append(path)
 	set("parameters/Override/blend_amount", amount)
