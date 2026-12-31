@@ -7,6 +7,7 @@ extends Node3D
 ## Your own model, if there is one, takes the place of the bowing figure in the garden living room.
 const FIGURE := "res://figure/figure.glb"
 const FIGURE_SHAPE := &"bowing_figure"
+const COLLISION := "res://estate/house_collision.tres"
 const FIGURE_AT := Vector3(0.0, -0.01, -0.01)
 ## Water, mirrors, steam and rain are on this layer, which the mirror cameras do not see.
 const UNMIRRORED := 2
@@ -29,6 +30,7 @@ var _library: EstateLibrary
 var _above: Node3D              # the house and garden, and what is added to them
 var _below: Node3D              # the lower level
 var _extras := Node3D.new()
+var _solids: StaticBody3D
 var _sun := DirectionalLight3D.new()
 var _deep := false
 var _folded := false
@@ -61,6 +63,8 @@ func build() -> String:
 	_above = get_node_or_null("House and garden") as Node3D
 	_below = get_node_or_null("Lower level") as Node3D
 	add_child(_extras, false, INTERNAL_MODE_BACK)
+	if not _add_house_collision():
+		return "estate/house_collision.tres is missing or was not imported"
 	_dress_things()
 	_add_water()
 	_add_puffs("steam", "steam", 3, {})
@@ -160,6 +164,7 @@ func _dress_things() -> void:
 			thing.dress(_library)
 		if in_game:
 			map.take_ground(thing.ground(), thing.global_position.y)
+			_make_solid(thing)
 			_note(thing, seats, lamps)
 	for key: Array in plenty:
 		_draw_together(key[0], key[1], plenty[key])
@@ -214,15 +219,43 @@ func _show_in_editor() -> void:
 	environment.fog_enabled = false
 	for pane: MeshInstance3D in [pool, wall_mirror]:
 		(pane.material_override as ShaderMaterial).set_shader_parameter("mirror_on", 0.0)
-	# floors to snap to: Page Down in the editor
-	var shape := ConcavePolygonShape3D.new()
-	shape.set_faces(map.floor_faces())
-	shape.backface_collision = true
+
+
+## Floors, stairs and walls, as an ordinary collision shape. In the editor things snap to it with Page Down.
+func _add_house_collision() -> bool:
+	var shape := load(COLLISION) as Shape3D
+	if shape == null:
+		return false
 	var holder := CollisionShape3D.new()
 	holder.shape = shape
 	var body := StaticBody3D.new()
+	body.name = "House collision"
+	body.top_level = true
 	body.add_child(holder)
 	add_child(body, false, INTERNAL_MODE_BACK)
+	return true
+
+
+## A thing of the house is as solid as the ground it takes up, from its foot to its top.
+func _make_solid(thing: EstateThing) -> void:
+	if thing.blocks.size() < 4:
+		return
+	if _solids == null:
+		_solids = StaticBody3D.new()
+		_solids.name = "Furniture collision"
+		_solids.top_level = true
+		add_child(_solids, false, INTERNAL_MODE_BACK)
+	var box := _library.mesh(thing.shape, thing.tint).get_aabb()
+	for k in range(0, thing.blocks.size() - 3, 4):
+		var corners := PackedVector3Array()
+		for corner in thing.blocks.slice(k, k + 4):
+			corners.append(thing.global_transform * Vector3(corner.x, box.position.y, corner.y))
+			corners.append(thing.global_transform * Vector3(corner.x, box.end.y, corner.y))
+		var shape := ConvexPolygonShape3D.new()
+		shape.points = corners
+		var holder := CollisionShape3D.new()
+		holder.shape = shape
+		_solids.add_child(holder)
 
 
 func _set_sun() -> void:

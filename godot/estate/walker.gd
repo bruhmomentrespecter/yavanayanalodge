@@ -1,6 +1,6 @@
 class_name Walker
-extends Node3D
-## First-person walking by touch, keyboard and mouse, by the web page's rules.
+extends CharacterBody3D
+## The player: an ordinary CharacterBody3D that walks by touch, keyboard and mouse, and is stopped by whatever has collision.
 ## The hands of the interface are elsewhere: see hud.gd.
 
 signal seat_changed(near: bool, sitting: bool)
@@ -16,10 +16,19 @@ const SPEED := 3.1
 const RUN := 5.4
 const CREEP := 1.7
 const ZOOM := 2.4
+const JUMP := 3.9
+const GRAVITY := 11.0
+const WIDTH := 0.2           # half of it
+const LOST := -40.0
 
 var camera := Camera3D.new()
 var stick := TouchStick.new()
-var at := Vector3.ZERO
+## Where the feet are.
+var at: Vector3:
+	get:
+		return position
+	set(value):
+		position = value
 var yaw := 0.0
 var pitch := 0.0
 var low := false
@@ -35,6 +44,11 @@ var _move := Vector2.ZERO
 var _eye := EYE
 var _zoom := 1.0
 var _bob := 0.0
+var _lag := 0.0            # the eye goes up and down stairs more gently than the feet
+var _jump := false
+var _safe := Vector3.ZERO  # where the feet last stood firmly
+var _body := CapsuleShape3D.new()
+var _holder := CollisionShape3D.new()
 var _look := -1            # the finger that looks
 var _tap := Vector2.ZERO   # where it went down, and when
 var _tap_time := 0
@@ -52,6 +66,12 @@ func setup(map: EstateMap, seats: Array) -> void:
 	camera.far = 900.0
 	camera.set_cull_mask_value(2, true)
 	add_child(camera)
+	_holder.shape = _body
+	add_child(_holder)
+	_fit_body(EYE)
+	floor_max_angle = deg_to_rad(58.0)
+	floor_snap_length = 0.35
+	wall_min_slide_angle = 0.0
 
 
 func place(room: Dictionary) -> void:
@@ -60,7 +80,10 @@ func place(room: Dictionary) -> void:
 	low = false
 	closer = false
 	_move = Vector2.ZERO
-	at = _nearest_floor(Vector3(room.at[0], room.at[1], room.at[2]))
+	at = _nearest_floor(Vector3(room.at[0], room.at[1], room.at[2])) + Vector3.UP * 0.02
+	velocity = Vector3.ZERO
+	_safe = at
+	_lag = 0.0
 	yaw = room.at[3]
 	pitch = room.at[4]
 	stance_changed.emit()
@@ -90,6 +113,11 @@ func toggle_low() -> void:
 	if low:
 		_stand()
 	stance_changed.emit()
+
+
+func jump() -> void:
+	if _seat.is_empty() and not busy:
+		_jump = true
 
 
 func toggle_zoom() -> void:
@@ -189,32 +217,46 @@ func _walk(wish: Vector2, delta: float) -> void:
 	var wading := at.y < -0.5 and at.y > -2.0 and at.x > -6.6 and at.x < 1.8 and at.z < -5.9 and at.z > -14.3
 	var speed := CREEP if low else (RUN if Input.is_physical_key_pressed(KEY_SHIFT) else SPEED)
 	_move = _move.lerp(wish.rotated(-yaw) * speed * (0.5 if wading else 1.0), 1.0 - exp(-9.0 * delta))
-	var pace := _move.length()
-	if pace > 0.02:
-		var steps := maxi(1, ceili(pace * delta / 0.08))
-		for i in steps:
-			_step(_move * delta / steps)
-	var ground := _map.floor_at(at.x, at.z, at.y)
-	if not is_nan(ground):
-		at.y = lerpf(at.y, ground, 1.0 - exp(-9.0 * delta))
+	velocity.x = _move.x
+	velocity.z = _move.y
+	var before := position.y
+	var stood := is_on_floor()
+	if _jump and stood:
+		velocity.y = JUMP
+	elif not stood:
+		velocity.y -= GRAVITY * delta
+	else:
+		velocity.y = 0.0
+	_jump = false
+	move_and_slide()
+	if is_on_floor():
+		if stood:
+			_lag = clampf(_lag + before - position.y, -0.4, 0.4)
+		_safe = position
+	elif position.y < LOST:
+		position = _safe + Vector3.UP * 0.1
+		velocity = Vector3.ZERO
+	_lag = lerpf(_lag, 0.0, 1.0 - exp(-12.0 * delta))
 	_eye = lerpf(_eye, EYE_LOW if low else EYE, 1.0 - exp(-7.0 * delta))
-	if pace > 0.3:
+	_fit_body(_eye)
+	var pace := Vector2(velocity.x, velocity.z).length()
+	if pace > 0.3 and is_on_floor():
 		_bob += delta * pace * 2.6
 
 
-## Goes on, or slides along what is in the way.
-func _step(by: Vector2) -> void:
-	for way: Vector2 in [by, Vector2(by.x, 0.0), Vector2(0.0, by.y), by.rotated(0.7) * 0.6, by.rotated(-0.7) * 0.6, by.rotated(1.2) * 0.6, by.rotated(-1.2) * 0.6]:
-		if way.length() > 0.00001 and not is_nan(_map.floor_at(at.x + way.x, at.z + way.y, at.y)):
-			at.x += way.x
-			at.z += way.y
-			return
+## As tall as the eye is high, with the feet at the node's own place.
+func _fit_body(eye: float) -> void:
+	_body.radius = WIDTH
+	_body.height = eye + 0.1
+	_holder.position = Vector3.UP * (_body.height / 2.0)
 
 
 func _sit(delta: float) -> void:
 	var g := 1.0 - exp(-5.0 * delta)
 	var to := EstateScene.v3(_seat.at)
 	at = at.lerp(to, g)
+	velocity = Vector3.ZERO
+	_lag = 0.0
 	_eye = lerpf(_eye, EYE_SITTING, g)
 	if _turn > 0.0:
 		_turn -= delta
@@ -264,7 +306,7 @@ func _turn_by(by: Vector2, rate: float) -> void:
 
 func _put_camera() -> void:
 	var bob := sin(_bob) * 0.018 * minf(1.0, _move.length() / 2.0)
-	camera.transform = Transform3D(Basis.from_euler(Vector3(pitch, yaw, 0.0)), at + Vector3.UP * (_eye + bob))
+	camera.transform = Transform3D(Basis.from_euler(Vector3(pitch, yaw, 0.0)), Vector3.UP * (_eye + bob + _lag))
 	var screen := get_viewport().get_visible_rect().size if is_inside_tree() else Vector2(16, 9)
 	var shape := screen.x / screen.y
 	var wide := 78.0 if shape < 1.0 else (58.0 if shape > 1.9 else 66.0)
