@@ -51,7 +51,7 @@ func _process(delta: float) -> void:
 
 ## Towards the amount that is asked for; down to nothing first if it is another clip.
 func _mix(now: Dictionary, wanted: Dictionary, at: float, delta: float) -> float:
-	var same := not now.is_empty() and str(now.get("clip", "")) == str(wanted.get("clip", "")) and now.get("bones") == wanted.get("bones")
+	var same: bool = not now.is_empty() and str(now.get("clip", "")) == str(wanted.get("clip", "")) and now.get("bones") == wanted.get("bones")
 	return move_toward(at, float(wanted.get("amount", 1.0)) if same else 0.0, RATE * delta)
 
 
