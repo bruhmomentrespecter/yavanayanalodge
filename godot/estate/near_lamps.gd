@@ -60,7 +60,7 @@ func _choose(at: Vector3) -> void:
 	var chosen: Array = []
 	for pair: Array in best:
 		var lamp: Dictionary = pair[1]
-		if (int(lamp.cell) == -1 or int(lamp.cell) == cell) if lower else _estate.map.in_view(here, Vector2(lamp.at[0], lamp.at[2])):
+		if (int(lamp.cell) == -1 or int(lamp.cell) == cell) if lower else (_estate.map.in_view(here, Vector2(lamp.at[0], lamp.at[2])) and not _estate.map.floor_between(at, EstateScene.v3(lamp.at))):
 			chosen.append(lamp)
 			if chosen.size() == _count:
 				break

@@ -100,7 +100,7 @@ const ROOT = path.join(__dirname, '..'), PC = process.argv[2] === 'pc', OUT = pa
     // which room a place belongs to; outdoors, which square of the grounds
     const roomAt = (x, y, z, den) => {
       if (den) return 'Lower level';
-      if (y > -.35 && y < 3.2 && z >= 8.5 && z < 11.8 && x > .2 && x < 7.3 && Math.abs(x - 3.6) > 1.1) return 'Private show room';   // its back rooms, over the hallway
+      if (z >= 8.5 && z < 11.8 && x > .2 && x < 7.3 && y > (Math.abs(x - 3.6) > 1.1 ? -.35 : z < 10.93 ? .57 : 1.425) && y < Math.max(3.2, z < 10.8 ? 4.45 - .417 * Math.abs(x - 3.6) : 0)) return 'Private show room';   // its back room, over the stairs and the hallway
       if (y > -1.6 && y < 3.2) for (const r of ROOMS) if (r.raw && r.r.some(([a, b, c, d]) => x > a && x < b && z > c && z < d)) return r.name;
       let best = null; if (y < 9) for (const r of ROOMS) for (const [a, b, c, d] of r.r) { const e = Math.max(a - x, x - b, c - z, z - d); if (e < (r.off ? .8 : .45) && (!best || e < best[0])) best = [e, r.name]; }
       return best ? best[1] : '';
