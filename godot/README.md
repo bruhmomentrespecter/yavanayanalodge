@@ -19,9 +19,13 @@ WASD walks, drag looks, Shift runs, F sits, C crouches, Z zooms, T talks, 0 to 9
 
 There are two versions of the estate. Phones get `world/`; a PC gets `world_pc/`, with sharper pictures, more plants, rounder shapes and four nearby lamps instead of two. To see the phone's on a PC, click the `Main` node in `main.tscn` and tick **Phone Version** in the Inspector.
 
-## Your own model
+## Your own models
 
-Put it in the project as `figure/figure.glb`. It takes the place of the bowing figure in the garden living room. Pose it in Godot's own editor.
+Press F5 once: that makes `my_things/my_things.tscn`. Open it, and the 3D view shows the estate with a marker in every room. Copy a `.glb` into `my_things/` and drag it onto a room in the Scene list; it lands on that room's floor. Move, turn and scale it, save, press F5.
+
+`my_things/` is not part of the repository, so nothing in it is uploaded.
+
+A model saved as `figure/figure.glb`, also left out of the repository, takes the place of the bowing figure in the garden living room.
 
 ## Light
 

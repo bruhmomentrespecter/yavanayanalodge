@@ -1,3 +1,4 @@
+@tool
 class_name EstateMap
 extends RefCounted
 ## Knows the plan: where one can stand and how high, what is under a roof, what blocks the view, and which room is where.
@@ -41,6 +42,31 @@ func floor_at(x: float, z: float, y: float, most := 1.05) -> float:
 			best = h / 1000.0
 			most = absf(best - y)
 	return best
+
+
+## The walkable floors as triangles, for whatever has to stand on them. Neighbours of one height are joined into strips.
+func floor_faces() -> PackedVector3Array:
+	var faces := PackedVector3Array()
+	var cell := float(_walk.cell)
+	var wide := int(_walk.w)
+	for layer in _layers:
+		for j in int(_walk.h):
+			var z := float(_walk.z) + j * cell
+			var from := 0
+			var last := BLOCKED
+			for i in wide + 1:
+				var h := layer.decode_s16((j * wide + i) * 2) if i < wide else BLOCKED
+				if h == last:
+					continue
+				if last != BLOCKED:
+					var a := Vector3(float(_walk.x) + (from - 0.5) * cell, last / 1000.0, z - cell / 2.0)
+					var b := Vector3(float(_walk.x) + (i - 0.5) * cell, last / 1000.0, z + cell / 2.0)
+					var c := Vector3(b.x, a.y, a.z)
+					var d := Vector3(a.x, a.y, b.z)
+					faces.append_array(PackedVector3Array([a, c, b, a, b, d]))
+				from = i
+				last = h
+	return faces
 
 
 func light_image() -> Image:
