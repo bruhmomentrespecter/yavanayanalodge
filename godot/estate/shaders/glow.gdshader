@@ -9,11 +9,12 @@ uniform float neon = 0.0;   // 1 blue, 2 violet: they drift slowly
 
 void vertex() {
 	if (flame > 0.5) {
-		float p = dot(MODEL_MATRIX[3].xyz, vec3(13.1, 7.7, 17.3));
-		float y = max(VERTEX.y - 0.1, 0.0);
-		VERTEX.x += y * y * (0.1 * sin(TIME * 5.3 + p) + 0.06 * sin(TIME * 11.7 + p * 2.0));
-		VERTEX.z += y * y * 0.09 * sin(TIME * 6.9 + p * 1.7);
-		VERTEX.y += y * 0.09 * sin(TIME * 8.3 + p * 3.0);
+		// UV holds the height within the flame and the flame's size, the colour's fourth number its own beat
+		float p = COLOR.a * TAU;
+		float y = max(UV.x - 0.1, 0.0);
+		VERTEX.x += UV.y * y * y * (0.1 * sin(TIME * 5.3 + p) + 0.06 * sin(TIME * 11.7 + p * 2.0));
+		VERTEX.z += UV.y * y * y * 0.09 * sin(TIME * 6.9 + p * 2.0);
+		VERTEX.y += UV.y * y * 0.09 * sin(TIME * 8.3 + p * 3.0);
 	}
 }
 

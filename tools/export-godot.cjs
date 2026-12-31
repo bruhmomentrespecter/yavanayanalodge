@@ -1,8 +1,9 @@
 /* Exports the estate from index.html for the Godot project.
-     node tools/export-godot.cjs [pc]       (needs playwright, sharp and three@0.170.0 in NODE_PATH, or THREE_DIR for the last)
-   Without pc it takes the page's phone version and writes godot/estate/world/; with pc the full one, to godot/estate/world_pc/: estate.json (materials, light, rooms, seats and where each piece of geometry lies in world.bin),
-   world.bin (gzip: geometry, light map, walking layers) and tex/. */
-const fs = require('fs'), path = require('path'), http = require('http'), zlib = require('zlib'), crypto = require('crypto'), {chromium} = require('playwright'), sharp = require('sharp');
+     node tools/export-godot.cjs pc; node tools/export-godot.cjs       (in this order; needs playwright, sharp and three@0.170.0 in NODE_PATH, or THREE_DIR for the last)
+   Without pc it takes the page's phone version and writes godot/estate/world/; with pc the full one, to godot/estate/world_pc/: estate.json (materials, light, rooms, and where each shape lies in world.bin),
+   world.bin (gzip: shapes, light map, walking layers) and tex/.
+   Where the things stand is written to the system's temporary folder; tools/godot-scene.cjs makes godot/main.tscn of it, only when asked to. */
+const fs = require('fs'), path = require('path'), http = require('http'), zlib = require('zlib'), crypto = require('crypto'), {chromium} = require('playwright'), sharp = require('sharp'), {mark} = require('./godot-objects.cjs'), os = require('os');
 const ROOT = path.join(__dirname, '..'), PC = process.argv[2] === 'pc', OUT = path.join(ROOT, PC ? 'godot/estate/world_pc' : 'godot/estate/world'), THREE_DIR = process.env.THREE_DIR || path.dirname(require.resolve('three/package.json')), PORT = PC ? 9556 : 9555;
 
 (async () => {
@@ -18,8 +19,8 @@ const ROOT = path.join(__dirname, '..'), PC = process.argv[2] === 'pc', OUT = pa
     const u = new URL(q.url, 'http://x');
     if (q.method === 'POST') { const parts = []; q.on('data', b => parts.push(b)).on('end', () => { const b = Buffer.concat(parts), g = k => u.searchParams.get(k); if (g('w')) pictures.push(picture(+g('id'), +g('w'), +g('h'), b)); else saved.set(u.pathname, b); s.end(); }); return; }
     if (u.pathname === '/') {   // what the page keeps to itself is handed out as it is served
-      const b = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'), mark = 'window.estate={'; if (b.split(mark).length !== 2) throw Error('no estate object');
-      s.writeHead(200, {'content-type': 'text/html'}); s.end(b.replace(mark, 'window.estateBake={THREE,GX,GZ,CS,BX,BZ,bakeData,solidG,U,sky,far,skyT,WL,SHR,DC,SP,STAGE,WELL,DZ,pond,pool,mirrorWall,neonB,neonV,flameM,WX,TIMES,lamps,denLamps,glow,hemi,sun,GAZ};' + mark)); return;
+      const b = mark(fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')), here = 'window.estate={'; if (b.split(here).length !== 2) throw Error('no estate object');
+      s.writeHead(200, {'content-type': 'text/html'}); s.end(b.replace(here, 'window.estateBake={OBS,solids,near,THINGS,THREE,GX,GZ,CS,BX,BZ,bakeData,solidG,U,sky,far,skyT,WL,SHR,DC,SP,STAGE,WELL,DZ,pond,pool,mirrorWall,neonB,neonV,flameM,WX,TIMES,roofM:M.roof,lamps,denLamps,glow,hemi,sun,GAZ};' + here)); return;
     }
     fs.readFile(path.join(ROOT, u.pathname), (e, b) => { s.writeHead(e ? 404 : 200, {'content-type': types[path.extname(u.pathname) || '.html'] || 'application/octet-stream'}); s.end(b); });
   }).listen(PORT);
@@ -31,8 +32,10 @@ const ROOT = path.join(__dirname, '..'), PC = process.argv[2] === 'pc', OUT = pa
   await page.goto('http://localhost:' + PORT + '/');
   await page.waitForFunction(() => window.modelsReady, null, {timeout: 90000}); await page.evaluate(() => window.modelsReady.then(() => 0)); await page.unrouteAll();   // else everything saved below would pass through here
 
-  const data = await page.evaluate(async () => {
-    const {scene, ROOMS, SEATS, me} = estate, E = estateBake, {THREE} = E, CELL = 16;
+  // both versions share one scene, so the phone's things keep the middle and the names that the full ones have
+  const first = PC ? {} : JSON.parse(fs.readFileSync(path.join(ROOT, 'godot/estate/world_pc/estate.json'))).shapes;
+  const data = await page.evaluate(async FIRST => {
+    const {scene, ROOMS, SEATS, me} = estate, E = estateBake, {THREE} = E, CELL = 32;
     const v = new THREE.Vector3(), w = new THREE.Vector3(), n = new THREE.Vector3(), mats = [], byMat = new Map(), byImage = new Map(), sends = [], skipped = {};
     for (const o of scene.children) if (!o.isLight) o.visible = true;
     scene.updateMatrixWorld(true);
@@ -72,12 +75,13 @@ const ROOT = path.join(__dirname, '..'), PC = process.argv[2] === 'pc', OUT = pa
       return byMat.get(m);
     };
 
-    /* geometry: [vertices, normals, uvs, colours, indices], and instances where that is the smaller way to say it */
-    const groups = new Map(), sets = new Map(), points = {};
-    const group = (key, m, den) => { let q = groups.get(key); if (!q) groups.set(key, q = {m, den, p: [], n: [], t: [], c: [], i: []}); return q; };
+    /* geometry, sorted into things (what tools/godot-objects.cjs marked), crowds (moss, vines, the far woods) and the building */
+    const things = new Map(), crowds = new Map(), house = new Map(), points = {}, CROWD = /vine|moss|^forest/, NAMES = {vine: 'Hanging vines', moss: 'Moss'};
+    const fresh = m => ({m, p: [], n: [], t: [], c: [], a: [], i: []});
     const put = (q, o, W, tint, tris) => {   // adds a mesh, or the listed triangles of it, moved to its place
       const g = o.geometry, m = o.material, mm = mats[q.m], P = g.attributes.position, G = g.attributes.normal, S = g.attributes.s, T = g.attributes.uv, C = m.vertexColors && g.attributes.color, ix = g.index, N = new THREE.Matrix3().getNormalMatrix(W), flip = W.determinant() < 0 !== (m.side === 1), own = new Map(), tx = m.map?.matrix;
       if (m.map?.matrixAutoUpdate) m.map.updateMatrix();
+      const e = W.elements, high = Math.hypot(e[4], e[5], e[6]), beat = e[12] * 13.1 + e[13] * 7.7 + e[14] * 17.3, phase = beat / 2 / Math.PI - Math.floor(beat / 2 / Math.PI);   // a flame sways by its own height and beat
       const add = s => {
         if (own.has(s)) return own.get(s);
         const at = q.p.length / 3; own.set(s, at);
@@ -85,13 +89,27 @@ const ROOT = path.join(__dirname, '..'), PC = process.argv[2] === 'pc', OUT = pa
         else { v.fromBufferAttribute(P, s).applyMatrix4(W); if (G) n.fromBufferAttribute(G, s).applyMatrix3(N).normalize(); else n.set(0, 1, 0); }
         q.p.push(v.x, v.y, v.z); q.n.push(n.x, n.y, n.z);
         let x = T ? T.getX(s) : 0, y = T ? T.getY(s) : 0; if (mm.kind === 'oculus') { x = P.getX(s); y = P.getY(s); } if (S) x = S.getX(s); if (tx) { const e = tx.elements; [x, y] = [e[0] * x + e[3] * y + e[6], e[1] * x + e[4] * y + e[7]]; }
-        q.t.push(x, y); for (let c = 0; c < 3; c++) q.c.push((C ? C.getComponent(s, c) : 1) * tint[c]);
+        if (mm.flame) { x = P.getY(s); y = high; }
+        q.t.push(x, y); q.a.push(mm.flame ? phase : 1); for (let c = 0; c < 3; c++) q.c.push((C ? C.getComponent(s, c) : 1) * tint[c]);
         return at;
       };
       const all = (ix || P).count / 3;
       for (let k = 0; k < (tris ? tris.length : all); k++) { const f = (tris ? tris[k] : k) * 3, [a, b, c] = [0, 1, 2].map(j => add(ix ? ix.getX(f + j) : f + j)); q.i.push(a, ...(flip ? [b, c] : [c, b])); }   // Godot's front is clockwise
     };
-    const cellOf = (x, z) => Math.floor((x + 64) / CELL) * 100 + Math.floor((z + 96) / CELL);
+    const cellOf = (x, z) => [Math.floor((x + 64) / CELL), Math.floor((z + 96) / CELL)];
+    // which room a place belongs to; outdoors, which square of the grounds
+    const roomAt = (x, y, z, den) => {
+      if (den) return 'Lower level';
+      if (y > -1.6 && y < 3.2) for (const r of ROOMS) if (r.raw && r.r.some(([a, b, c, d]) => x > a && x < b && z > c && z < d)) return r.name;
+      let best = null; if (y < 9) for (const r of ROOMS) for (const [a, b, c, d] of r.r) { const e = Math.max(a - x, x - b, c - z, z - d); if (e < (r.off ? .8 : .45) && (!best || e < best[0])) best = [e, r.name]; }
+      return best ? best[1] : '';
+    };
+    const thing = id => { let q = things.get(id); if (!q) things.set(id, q = []); return q; };
+    const builds = (id, o, W, tint, tris, x, y, z, den) => {
+      const roof = o.material === E.roofM, r = roof ? 'Roof' : roomAt(x, y, z, den), key = r && !roof ? r : (roof ? 'Roof ' : 'Grounds ') + cellOf(x, z).join(' '); let q = house.get(key); if (!q) house.set(key, q = {name: key, den, parts: new Map()});
+      if (!q.parts.has(id)) q.parts.set(id, fresh(id)); put(q.parts.get(id), o, W, tint, tris);
+    };
+    let air = 0;
     scene.traverse(o => {
       if (o.isPoints) { const u = o.material.uniforms, k = u.lampK ? 'steam' : u.dayK ? 'leaves' : u.px ? null : o.material.vertexShader.includes('*1.6;') ? 'mist' : 'fog', P = o.geometry.attributes.position, s = o.geometry.attributes.s; if (k) points[k] = Array.from({length: P.count}, (_, i) => [P.getX(i), P.getY(i), P.getZ(i), s.getX(i)]); return; }
       if (!o.isMesh || o.material === E.pond.material || o === E.pool || o === E.mirrorWall || o.layers.mask === 2) return;
@@ -99,51 +117,112 @@ const ROOT = path.join(__dirname, '..'), PC = process.argv[2] === 'pc', OUT = pa
       const g = o.geometry, m = o.material, id = material(m); if (id < 0) return;
       const den = !!o.userData.den, ix = g.index, P = g.attributes.position, special = !/lit|glow/.test(mats[id].kind);
       if (o.isInstancedMesh) {
-        const l = `${g.uuid}|${id}|${den}`; let s = sets.get(l); if (!s) sets.set(l, s = {o, id, den, cells: new Map()});
+        const set = (o.userData.set || '').replace(/^(den|show):/, ''), title = g.userData.shape || set;
         for (let k = 0; k < o.count; k++) {
           const W = new THREE.Matrix4(); o.getMatrixAt(k, W); W.premultiply(o.matrixWorld);
-          const c = cellOf(W.elements[12], W.elements[14]); if (!s.cells.has(c)) s.cells.set(c, []);
-          s.cells.get(c).push([W, o.instanceColor ? [0, 1, 2].map(i => o.instanceColor.array[k * 3 + i]) : [1, 1, 1]]);
+          const tint = o.instanceColor ? [0, 1, 2].map(i => o.instanceColor.array[k * 3 + i]) : [1, 1, 1], oid = o.userData.oids?.[k] ?? -1, x = W.elements[12], y = W.elements[13], z = W.elements[14];
+          if (oid >= 0) thing(oid).push({o, m: id, W, tint, title});
+          else if (CROWD.test(set) || /sorrel/.test(title)) { const c = cellOf(x, z).join('_'), name = NAMES[set] || (/sorrel/.test(title) ? 'Wood sorrel' : 'Woods beyond the wall'), key = `${name}@${c}`; if (!crowds.has(key)) crowds.set(key, {name, title: key, l: []}); crowds.get(key).l.push({o, m: id, W, tint, title}); }
+          else builds(id, o, W, tint, undefined, x, y, z, den);
         }
         return;
       }
-      if (special || o.isSkinnedMesh) { const q = group(`${id}|${o.uuid}`, id, den); q.figure = o.isSkinnedMesh; return put(q, o, o.matrixWorld, [1, 1, 1]); }
-      const cells = new Map(), count = (ix || P).count / 3;
-      for (let k = 0; k < count; k++) { v.set(0, 0, 0); for (let j = 0; j < 3; j++) v.add(w.fromBufferAttribute(P, ix ? ix.getX(k * 3 + j) : k * 3 + j)); v.divideScalar(3).applyMatrix4(o.matrixWorld); const c = cellOf(v.x, v.z); if (!cells.has(c)) cells.set(c, []); cells.get(c).push(k); }
-      for (const [c, l] of cells) put(group(`${id}|${den}|${c}`, id, den), o, o.matrixWorld, [1, 1, 1], l);
+      if (o.isSkinnedMesh) { let q = E.OBS.find(q => q.name === 'Bowing figure'); if (!q) E.OBS.push(q = {id: E.OBS.length, name: 'Bowing figure', den: false}); thing(q.id).push({o, m: id, W: o.matrixWorld, tint: [1, 1, 1], mesh: true}); return; }
+      if (o.userData.oid !== undefined) return void thing(o.userData.oid).push({o, m: id, W: o.matrixWorld, tint: [1, 1, 1], mesh: true});
+      if (special) { const q = {id: E.OBS.length, name: {haze: 'Mist', falls: 'Waterfall', hills: 'Distant hills', curtain: 'Mist in the woods', oculus: 'Oculus'}[mats[id].kind] || mats[id].kind, den, air: true}; E.OBS.push(q); air++; thing(q.id).push({o, m: id, W: o.matrixWorld, tint: [1, 1, 1], mesh: true}); return; }
+      const O = g.attributes.oid, count = (ix || P).count / 3, mine = new Map(), rest = new Map();
+      for (let k = 0; k < count; k++) {
+        const a = ix ? ix.getX(k * 3) : k * 3, own = O ? O.getX(a) : -1;
+        if (own >= 0) { if (!mine.has(own)) mine.set(own, []); mine.get(own).push(k); continue; }
+        v.set(0, 0, 0); for (let j = 0; j < 3; j++) v.add(w.fromBufferAttribute(P, ix ? ix.getX(k * 3 + j) : k * 3 + j)); v.divideScalar(3).applyMatrix4(o.matrixWorld);
+        const c = (m === E.roofM ? 'r' : roomAt(v.x, v.y, v.z, den)) + cellOf(v.x, v.z); if (!rest.has(c)) rest.set(c, [v.x, v.y, v.z, []]); rest.get(c)[3].push(k);
+      }
+      for (const [own, l] of mine) thing(own).push({o, m: id, W: o.matrixWorld, tint: [1, 1, 1], tris: l, mesh: true});
+      for (const [x, y, z, l] of rest.values()) builds(id, o, o.matrixWorld, [1, 1, 1], l, x, y, z, den);
     });
-    const shapes = new Map(), many = [];
-    for (const {o, id, den, cells} of sets.values()) for (const [c, l] of cells) {
-      const tris = (o.geometry.index || o.geometry.attributes.position).count / 3;
-      if (mats[id].book || mats[id].flame || (l.length > 3 && l.length * tris > 1500 && l.every(q => q[0].determinant() > 0))) {
-        const key = o.geometry.uuid + '|' + id; if (!shapes.has(key)) { shapes.set(key, {m: id, den, only: true, p: [], n: [], t: [], c: [], i: []}); put(shapes.get(key), o, new THREE.Matrix4(), [1, 1, 1]); }
-        many.push({shape: key, den, l});
-      } else for (const [W, tint] of l) put(group(`${id}|${den}|${c}`, id, den), o, W, tint);
+
+    /* shapes: what a thing looks like, round its own middle; things alike share one. nodes: which shape stands where */
+    const shapes = [], nodes = [], alike = new Map(), taken = new Map(), round2 = (x, k = 20) => Math.round(x * k) / k, ident = new THREE.Matrix4();
+    const title = s => { const k = s.toLowerCase().replace(/[^a-z0-9@]+/g, '_'), n = (taken.get(k) || 0) + 1; taken.set(k, n); return n > 1 ? `${k}~${n}` : k; };   // the same in both versions, as long as both draw the same things in the same order
+    const tintOf = l => [0, 1, 2].map(i => Math.max(...l.map(t => t[i]))), share = (t, top) => { const k = Math.max(...top); return t.map(x => x / k); };
+    const pieces = new Map(), swarm = (l, move) => {   // many of the same: each piece is kept once, whoever uses it
+      const by = new Map(); for (const q of l) { const key = q.o.geometry.uuid + '|' + q.m; if (!by.has(key)) by.set(key, []); by.get(key).push(q); if (!pieces.has(key)) pieces.set(key, {o: q.o, m: q.m, k: 0, title: title('piece ' + q.title)}); const p = pieces.get(key); p.k = Math.max(p.k, ...q.tint); }
+      return [...by].map(([key, l]) => ({of: pieces.get(key), l: l.map(q => ({W: q.W.clone().premultiply(move), t: q.tint}))}));
+    };
+    const back = (x, y, z) => new THREE.Matrix4().makeTranslation(-x, -y, -z), seen = {};
+    for (const [id, parts] of [...things].sort((a, b) => a[0] - b[0])) {
+      const ob = E.OBS[id], first = parts[0].W.elements, node = {name: ob.name, den: ob.den, air: ob.air, id};
+      const lone = !parts.some(p => p.mesh || mats[p.m].flame || mats[p.m].book) && parts.every(p => p.W.elements.every((x, i) => Math.abs(x - first[i]) < 1e-5));
+      if (lone) {
+        const key = parts.map(p => p.o.geometry.uuid + '|' + p.m).sort().join(); let a = alike.get(key); if (!a) alike.set(key, a = {title: parts[0].title, parts: parts.map(p => ({o: p.o, m: p.m, t: []})), nodes: []});
+        parts.forEach(p => a.parts.find(q => q.m === p.m && q.o.geometry === p.o.geometry).t.push(p.tint)); a.nodes.push(node); node.W = parts[0].W;
+      } else {
+        const box = new THREE.Box3(), qs = new Map(), books = parts.filter(p => mats[p.m].book);
+        for (const p of parts) if (!mats[p.m].book) { if (!qs.has(p.m)) qs.set(p.m, fresh(p.m)); put(qs.get(p.m), p.o, p.W, p.tint, p.tris); }
+        for (const q of qs.values()) for (let i = 0; i < q.p.length; i += 3) box.expandByPoint(v.set(q.p[i], q.p[i + 1], q.p[i + 2]));
+        for (const p of books) box.expandByPoint(v.setFromMatrixPosition(p.W));
+        const name = title(ob.name), first = FIRST[name]?.at, far = box.max.x - box.min.x > 60, x = first ? first[0] : ob.air && far ? 0 : ob.at ? round2(ob.at[0]) : round2((box.min.x + box.max.x) / 2), z = first ? first[2] : ob.air && far ? 0 : ob.at && Math.abs(ob.at[1] - (box.min.z + box.max.z) / 2) < 1.2 ? round2(ob.at[1]) : round2((box.min.z + box.max.z) / 2), y = first ? first[1] : ob.air && far ? 0 : round2(box.min.y, 100);
+        for (const q of qs.values()) for (let i = 0; i < q.p.length; i += 3) { q.p[i] -= x; q.p[i + 1] -= y; q.p[i + 2] -= z; }
+        const s = {title: name, s: [...qs.values()]}; if (books.length) s.crowds = swarm(books, back(x, y, z)); shapes.push(s);
+        s.at = [x, y, z]; Object.assign(node, {shape: s.title, W: new THREE.Matrix4().makeTranslation(x, y, z)});
+      }
+      nodes.push(node);
     }
-    // vertex and instance colours are kept as square roots of a share of the material's brightest, so none is above 1
-    const all = [...groups.values(), ...shapes.values()], tintPeak = {};
+    for (const a of alike.values()) {   // where the tints differ, the thing has its own; a second part that differs too gets the mean
+      const wide = a.parts.map(p => Math.max(...[0, 1, 2].map(i => Math.max(...p.t.map(t => t[i])) - Math.min(...p.t.map(t => t[i]))))), k = wide.indexOf(Math.max(...wide)), vary = wide[k] > 1e-3 ? k : -1;
+      const s = {title: title(a.title), s: [], tint: vary};
+      a.parts.forEach((p, i) => { const q = fresh(p.m), top = tintOf(p.t), m = Math.max(...top); put(q, p.o, ident, i === vary ? [m, m, m] : [0, 1, 2].map(c => p.t.reduce((s, t) => s + t[c], 0) / p.t.length)); s.s.push(q); if (i === vary) a.nodes.forEach((n, j) => { n.tint = share(p.t[j], top); }); });
+      a.nodes.forEach(n => { n.shape = s.title; }); shapes.push(s);
+    }
+    for (const c of crowds.values()) {
+      const [x, z] = c.title.split('@')[1].split('_').map((k, i) => (+k + .5) * CELL - [64, 96][i]), s = {title: title(c.title), s: [], crowds: swarm(c.l, back(x, 0, z))};
+      shapes.push(s); nodes.push({name: c.name, shape: s.title, crowd: true, W: new THREE.Matrix4().makeTranslation(x, 0, z)});
+    }
+    for (const h of house.values()) { const s = {title: title('building ' + h.name), s: [...h.parts.values()]}; shapes.push(s); nodes.push({name: h.name, shape: s.title, house: true, den: h.den, W: ident.clone()}); }
+
+    for (const p of pieces.values()) { const q = fresh(p.m); put(q, p.o, ident, [p.k, p.k, p.k]); shapes.push({title: p.title, s: [q]}); }
+
+    // colours are kept as square roots of a share of the material's brightest, so none is above 1
+    const all = shapes.flatMap(s => s.s);
     for (const q of all) for (const x of q.c) if (x > mats[q.m].peak) mats[q.m].peak = x;
-    for (const {shape, l} of many) { const m = shapes.get(shape).m; tintPeak[m] = Math.max(tintPeak[m] || 1, ...l.flatMap(q => q[1])); }
-    for (const m in tintPeak) mats[m].tintPeak = tintPeak[m];
 
     /* world.bin: 4-byte numbers, rounded a little so that they pack well */
     const parts = []; let at = 0; const push = a => { const l = a.length; parts.push(a); at += l; return [(at - l) * 4, l * 4]; }, round = (a, k) => Float32Array.from(a, x => Math.round(x * k) / k);
-    const pieces = [], number = new Map(); let tris = 0, drawn = 0;
-    const store = q => { const peak = mats[q.m].peak * (q.only ? 1 : mats[q.m].tintPeak || 1), n = q.p.length / 3, c = new Float32Array(n * 4); for (let i = 0; i < n; i++) { for (let k = 0; k < 3; k++) c[i * 4 + k] = Math.round(255 * Math.sqrt(Math.max(0, q.c[i * 3 + k]) / peak)) / 256 * (256 / 255); c[i * 4 + 3] = 1; } tris += q.i.length / 3; return {m: q.m, den: q.den, ...q.figure && {figure: true}, v: push(round(q.p, 2048)), n: push(round(q.n, 128)), t: push(round(q.t, 4096)), c: push(c), i: push(Int32Array.from(q.i))}; };
-    for (const [k, q] of shapes) { number.set(k, pieces.length); pieces.push({...store(q), only: true}); }
-    for (const q of groups.values()) { pieces.push(store(q)); drawn += q.i.length / 3; }
-    const crowds = many.map(({shape, den, l}) => {
-      const q = shapes.get(shape), peak = mats[q.m].tintPeak, b = new Float32Array(l.length * 16); drawn += l.length * q.i.length / 3;
-      l.forEach(([W, c], i) => { const e = W.elements; b.set([e[0], e[4], e[8], e[12], e[1], e[5], e[9], e[13], e[2], e[6], e[10], e[14], ...c.map(x => Math.sqrt(Math.max(0, x) / peak)), 1], i * 16); });
-      return {piece: number.get(shape), m: q.m, den, count: l.length, b: push(b)};
-    });
+    let tris = 0, drawn = 0; const root = x => Math.round(255 * Math.sqrt(Math.max(0, x))) / 255;
+    const store = q => { const peak = mats[q.m].peak, n = q.p.length / 3, c = new Float32Array(n * 4); for (let i = 0; i < n; i++) { for (let k = 0; k < 3; k++) c[i * 4 + k] = root(q.c[i * 3 + k] / peak); c[i * 4 + 3] = Math.round(q.a[i] * 255) / 255; } tris += q.i.length / 3; return {m: q.m, v: push(round(q.p, 2048)), n: push(round(q.n, 128)), t: push(round(q.t, 4096)), c: push(c), i: push(Int32Array.from(q.i))}; };
+    const out = {}, size = {}, count = new Map(); for (const n of nodes) count.set(n.shape, (count.get(n.shape) || 0) + 1);
+    for (const s of shapes) {
+      const e = out[s.title] = {s: s.s.map(store)}; size[s.title] = s.s.reduce((k, q) => k + q.i.length / 3, 0); if (s.tint >= 0) e.tint = s.tint; if (s.at) e.at = s.at; if (count.get(s.title) > 11 && s.s.length === 1 && !s.crowds) e.many = true;
+      if (s.crowds) e.crowds = s.crowds.map(({of, l}) => { const b = new Float32Array(l.length * 16); l.forEach(({W, t}, i) => { const e = W.elements; b.set([e[0], e[4], e[8], e[12], e[1], e[5], e[9], e[13], e[2], e[6], e[10], e[14], ...t.map(x => root(x / of.k)), 1], i * 16); }); return {of: of.title, count: l.length, b: push(b)}; });
+    }
+    for (const n of nodes) drawn += size[n.shape] + (out[n.shape].crowds || []).reduce((k, c) => k + c.count * size[c.of], 0);
+
+    const placed = ROOMS.map(r => { estate.place(r); return [me.x, me.y, me.z, me.yaw, me.pitch]; });   // while the furniture still stands in the way
+
+    /* what goes with a thing: the ground it takes up, places to sit, its light */
+    { const bounds = new Map(shapes.map(s => { const b = new THREE.Box3(); for (const q of s.s) for (let i = 0; i < q.p.length; i += 3) b.expandByPoint(v.set(q.p[i], q.p[i + 1], q.p[i + 2])); return [s.title, b]; })), byId = new Map(nodes.filter(n => n.id !== undefined && !n.air).map(n => [n.id, n])), light = new Set(shapes.filter(s => s.s.some(q => mats[q.m].kind === 'glow')).map(s => s.title));
+      for (const n of byId.values()) { n.box = bounds.get(n.shape).clone().applyMatrix4(n.W); n.back = n.W.clone().invert(); n.blocks = []; n.seats = []; n.lamps = []; n.at = [n.W.elements[12], n.W.elements[14]]; }
+      const list = [...byId.values()].filter(n => !n.box.isEmpty()), loc = (n, x, y, z) => v.set(x, y, z).applyMatrix4(n.back).toArray().map(q => +q.toFixed(3));
+      const pick = f => { let best = null, k = 1e-6; for (const n of list) { const q = f(n); if (q > k) { k = q; best = n; } } return best; };
+      for (const s of E.solids) {
+        if (s.wall) continue; let n = byId.get(s.oid);
+        if (!n) { const cx = (s.x0 + s.x1) / 2, cz = (s.z0 + s.z1) / 2, a = (s.x1 - s.x0) * (s.z1 - s.z0);
+          n = pick(n => { if (n.den || n.box.max.y - n.box.min.y < .2) return 0; if (Math.hypot(n.at[0] - cx, n.at[1] - cz) < .12 && /Oak|Yew|Pine|oak|Hawthorn|Rock/.test(n.name)) return 9; const w = Math.min(n.box.max.x, s.x1) - Math.max(n.box.min.x, s.x0), d = Math.min(n.box.max.z, s.z1) - Math.max(n.box.min.z, s.z0), both = Math.max(0, w) * Math.max(0, d), b = (n.box.max.x - n.box.min.x) * (n.box.max.z - n.box.min.z); const q = both / (a + b - both); return q > .3 ? q : 0; }); }
+        if (n) { s.oid = n.id; for (const [x, z] of [[s.x0, s.z0], [s.x1, s.z0], [s.x1, s.z1], [s.x0, s.z1]]) { const q = loc(n, x, n.W.elements[13], z); n.blocks.push([q[0], q[2]]); } } else s.oid = -1;
+      }
+      const near = (n, x, y, z, m) => x > n.box.min.x - m && x < n.box.max.x + m && z > n.box.min.z - m && z < n.box.max.z + m && y > n.box.min.y - .15 && y < n.box.max.y + .2;
+      SEATS.forEach((s, i) => { const n = pick(n => !/Rug|plant|Stage$|lamp|Bookcase|Book|Curtain|lantern|Fern|table/.test(n.name) && near(n, s.x, s.y, s.z, .08) ? 1 + 1 / (1 + (n.box.max.x - n.box.min.x) * (n.box.max.z - n.box.min.z)) + (n.box.max.y - n.box.min.y > .3 ? 1 : 0) : 0); if (n) { n.seats.push(loc(n, s.x, s.y, s.z), loc(n, ...s.to)); s.oid = n.id; } });
+      [...E.lamps, ...E.denLamps].forEach((l, i) => { const n = byId.get(l.oid) || pick(n => { if (!light.has(n.shape)) return 0; const d = n.box.distanceToPoint(v.set(l.x, l.y, l.z)); return d < .75 ? 1 / (1 + d) : 0; }); if (n) { n.lamps.push([i, loc(n, l.x, l.y, l.z)]); l.oid = n.id; } else l.oid = -1; });
+      for (const l of [E.solids, ...Object.values(E.near)]) for (let i = l.length; i--;) if (l[i].oid >= 0) l.splice(i, 1);   // from here on one can walk where they stand: the game takes that ground away again
+      for (const n of nodes) { const b = n.box; n.room = n.house || n.crowd || n.air ? '' : roomAt((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2, (b.min.z + b.max.z) / 2, n.den); n.W = n.W.elements.slice(); n.top = b?.max.y; delete n.box; delete n.back; delete n.at; }
+    }
 
     /* where one can walk from the rooms, by the page's own rules. Floors above one another go to layers */
     const S = .1, x0 = -30, z0 = -43, nx = 712, nz = 590, NONE = -32768, layers = [], todo = [];
     const visit = (i, j, y) => { const h = Math.round(y * 1000), k = j * nx + i; for (const l of layers) { if (l[k] === NONE) { l[k] = h; todo.push([i, j, y]); return; } if (Math.abs(l[k] - h) < 60) return; } if (layers.length > 5) throw Error('too many floors'); layers.push(new Int16Array(nx * nz).fill(NONE)); layers.at(-1)[k] = h; todo.push([i, j, y]); };
-    const rooms = ROOMS.map(r => {
-      estate.place(r); const at = [me.x, me.y, me.z, me.yaw, me.pitch], i = Math.round((me.x - x0) / S), j = Math.round((me.z - z0) / S);
-      let best = null; for (let a = -4; a < 5; a++) for (let b = -4; b < 5; b++) { const x = x0 + (i + a) * S, z = z0 + (j + b) * S; estate.setY(me.y); if (estate.free(x, z) && Math.abs(estate.floorY(x, z) - me.y) < .3 && (!best || Math.hypot(a, b) < best[0])) best = [Math.hypot(a, b), i + a, j + b, estate.floorY(x, z)]; }
+    const rooms = ROOMS.map((r, n) => {
+      const at = placed[n], [mx, my, mz] = at, i = Math.round((mx - x0) / S), j = Math.round((mz - z0) / S);
+      let best = null; for (let a = -4; a < 5; a++) for (let b = -4; b < 5; b++) { const x = x0 + (i + a) * S, z = z0 + (j + b) * S; estate.setY(my); if (estate.free(x, z) && Math.abs(estate.floorY(x, z) - my) < .3 && (!best || Math.hypot(a, b) < best[0])) best = [Math.hypot(a, b), i + a, j + b, estate.floorY(x, z)]; }
       if (!best) throw Error('nowhere to stand in ' + r.id); visit(best[1], best[2], best[3]);
       return {id: r.id, n: r.n, name: r.name, off: !!r.off, raw: !!r.raw, rects: r.r, at};
     });
@@ -167,10 +246,10 @@ const ROOT = path.join(__dirname, '..'), PC = process.argv[2] === 'pc', OUT = pa
     const body = new Uint8Array(at * 4); { let o = 0; for (const a of parts) { body.set(new Uint8Array(a.buffer, a.byteOffset, a.byteLength), o); o += a.byteLength; } }
     await Promise.all([...sends, fetch('/save/world', {method: 'POST', body: new Blob([body])})]);
     const put3 = (o, turn) => ({at: o.position.toArray(), turn}), waters = []; scene.traverse(o => { if (o.isMesh && o.material === E.pond.material) waters.push({at: o.position.toArray(), size: o === E.pond ? [8.2, 4.9] : [.84, .84]}); });
-    return {size: body.length, sky: byImage.get('sky'), sky_flip: E.skyT.value.flipY, mats, pieces, crowds, points, walk, bake, light, rooms, waters, pool: {...put3(E.pool), size: [8.42, 8.6]}, mirror: {...put3(E.mirrorWall), size: [4.1, 2.62]},
-      seats: SEATS.map(s => ({at: [s.x, s.y, s.z], to: s.to, den: !!s.den})), lamps: [...E.lamps.map(l => [l, false]), ...E.denLamps.map(l => [l, true])].map(([l, den]) => ({at: [l.x, l.y, l.z], i: l.i, c: k3(new THREE.Color(l.c || 0xffbd84)), fire: !!l.fire, den, cell: l.cell ?? -1})),
-      sun_dir: E.sky.dir.value.toArray(), shrine: [E.SHR[0], E.SHR[2], E.SHR[1]], hall: E.DC, water: E.WL, stats: {tris, drawn, pieces: pieces.length, crowds: crowds.length, skipped: Object.keys(skipped)}};
-  });
+    return {size: body.length, sky: byImage.get('sky'), sky_flip: E.skyT.value.flipY, mats, shapes: out, nodes, points, walk, bake, light, rooms, waters, pool: {...put3(E.pool), size: [8.42, 8.6]}, mirror: {...put3(E.mirrorWall), size: [4.1, 2.62]},
+      seats: SEATS.filter(s => s.oid === undefined).map(s => ({at: [s.x, s.y, s.z], to: s.to, den: !!s.den})), lamps: [...E.lamps.map(l => [l, false]), ...E.denLamps.map(l => [l, true])].map(([l, den]) => ({at: [l.x, l.y, l.z], i: l.i, c: k3(new THREE.Color(l.c || 0xffbd84)), fire: !!l.fire, den, cell: l.cell ?? -1, own: l.oid >= 0})),
+      sun_dir: E.sky.dir.value.toArray(), shrine: [E.SHR[0], E.SHR[2], E.SHR[1]], hall: E.DC, water: E.WL, stats: {tris, drawn, shapes: shapes.length, nodes: nodes.length, air, skipped: Object.keys(skipped)}};
+  }, Object.fromEntries(Object.entries(first).map(([k, q]) => [k, {at: q.at}])));
   await browser.close(); server.close();
 
   const files = []; fs.mkdirSync(path.join(OUT, 'tex'), {recursive: true}); const keep = new Set();
@@ -178,10 +257,11 @@ const ROOT = path.join(__dirname, '..'), PC = process.argv[2] === 'pc', OUT = pa
   for (const f of fs.readdirSync(path.join(OUT, 'tex'))) if (/\.(jpg|png)$/.test(f) && !keep.has(f)) fs.rmSync(path.join(OUT, 'tex', f));
   for (const m of data.mats) for (const k of ['map', 'normal', 'emissiveMap']) if (k in m) m[k] = m[k] < 0 ? '' : files[m[k]];
   data.sky = files[data.sky];
+  for (const k in first) if (!(k in data.shapes)) { const like = k.replace(/\d+$/, n => n % 4); if (!(like in data.shapes)) throw Error('the phone has no ' + k); data.shapes[k] = {like}; }
   if (data.mats.some(m => m.bump === null)) throw Error('a bump picture of its own is not exported yet');
   const bin = zlib.gzipSync(saved.get('/save/world'), {level: 9}); if (saved.get('/save/world').length !== data.size) throw Error('world.bin was cut short');
   fs.writeFileSync(path.join(OUT, 'world.bin'), bin);
-  const {stats} = data; delete data.stats; fs.writeFileSync(path.join(OUT, 'estate.json'), JSON.stringify(data));
+  const {stats, nodes} = data; delete data.stats; delete data.nodes; fs.writeFileSync(path.join(os.tmpdir(), `estate_things_${PC ? 'pc' : 'phone'}.json`), JSON.stringify(nodes)); fs.writeFileSync(path.join(OUT, 'estate.json'), JSON.stringify(data));
   const kinds = {}; for (const m of data.mats) kinds[m.kind] = (kinds[m.kind] || 0) + 1;
   console.log({...stats, materials: kinds, textures: keep.size, floors: data.walk.open, rawMB: +(data.size / 1e6).toFixed(1), binMB: +(bin.length / 1e6).toFixed(1)});
 })().catch(e => { console.error(e); process.exit(1); });

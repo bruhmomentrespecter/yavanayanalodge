@@ -7,6 +7,8 @@ const BLOCKED := -32768
 const SHOW_ROOM := Rect2(0.2, 0.0, 7.1, 8.5)      # x, z
 const LOWEST := -13.2                              # the lower level's three galleries stand 3.2 m apart
 const GALLERY := 3.2
+const ROOM_FOR_ONE := 0.27
+const STOREY := 1.9                               # a thing stops nobody on a floor further above or below it
 
 var rooms: Array = []
 var _walk: Dictionary
@@ -42,6 +44,32 @@ func floor_at(x: float, z: float, y: float, most := 1.05) -> float:
 			best = h / 1000.0
 			most = absf(best - y)
 	return best
+
+
+## Nobody can walk where a thing stands, nor closer to it than half a person's width. Corners in groups of four, x and z.
+func take_ground(corners: PackedVector2Array, y: float) -> void:
+	var cell := float(_walk.cell)
+	var wide := int(_walk.w)
+	for k in range(0, corners.size() - 3, 4):
+		var quad := corners.slice(k, k + 4)
+		var low := quad[0]
+		var high := quad[0]
+		for corner in quad:
+			low = low.min(corner)
+			high = high.max(corner)
+		var from_i := maxi(0, floori((low.x - ROOM_FOR_ONE - float(_walk.x)) / cell))
+		var to_i := mini(wide - 1, ceili((high.x + ROOM_FOR_ONE - float(_walk.x)) / cell))
+		var from_j := maxi(0, floori((low.y - ROOM_FOR_ONE - float(_walk.z)) / cell))
+		var to_j := mini(int(_walk.h) - 1, ceili((high.y + ROOM_FOR_ONE - float(_walk.z)) / cell))
+		for n in _layers.size():
+			var layer := _layers[n]
+			for j in range(from_j, to_j + 1):
+				for i in range(from_i, to_i + 1):
+					var at := (j * wide + i) * 2
+					var h := layer.decode_s16(at)
+					if h != BLOCKED and absf(h / 1000.0 - y) < STOREY and _is_near(Vector2(float(_walk.x) + i * cell, float(_walk.z) + j * cell), quad):
+						layer.encode_s16(at, BLOCKED)
+			_layers[n] = layer
 
 
 ## The walkable floors as triangles, for whatever has to stand on them. Neighbours of one height are joined into strips.
@@ -138,6 +166,15 @@ func room_at(at: Vector3) -> Dictionary:
 			if at.x >= q[0] and at.x <= q[1] and at.z >= float(q[2]) - (0.9 if int(r.n) == 1 else 0.0) and at.z <= q[3]:
 				return r
 	return room("garden")
+
+
+func _is_near(p: Vector2, quad: PackedVector2Array) -> bool:
+	if Geometry2D.is_point_in_polygon(p, quad):
+		return true
+	for i in 4:
+		if Geometry2D.get_closest_point_to_segment(p, quad[i], quad[(i + 1) % 4]).distance_to(p) < ROOM_FOR_ONE:
+			return true
+	return false
 
 
 func _gallery(y: float) -> int:
