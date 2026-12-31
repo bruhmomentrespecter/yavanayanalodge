@@ -1,0 +1,17 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://house/shaders/solid.gdshader" id="1_0fa5c"]
+[ext_resource type="Texture2D" path="res://house/textures/stone_bench.jpg" id="2_vewvs"]
+[ext_resource type="Texture2D" path="res://house/light_map.res" id="3_0cowj"]
+[ext_resource type="Texture2D" path="res://house/textures/stone_bench_normal.jpg" id="4_t5abg"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_0fa5c")
+shader_parameter/bake = ExtResource("3_0cowj")
+shader_parameter/albedo_map = ExtResource("2_vewvs")
+shader_parameter/normal_map = ExtResource("4_t5abg")
+shader_parameter/tint = Vector3(1.61207, 1.74338, 1.79881)
+shader_parameter/emissive = Vector3(0, 0, 0)
+shader_parameter/normal_scale = 1.0
+shader_parameter/rough = 0.9

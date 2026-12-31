@@ -1,0 +1,17 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://house/shaders/solid.gdshader" id="1_kslks"]
+[ext_resource type="Texture2D" path="res://house/textures/yew.jpg" id="2_dsi6l"]
+[ext_resource type="Texture2D" path="res://house/light_map.res" id="3_5tih3"]
+[ext_resource type="Texture2D" path="res://house/textures/yew_normal.jpg" id="4_8nyxk"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_kslks")
+shader_parameter/bake = ExtResource("3_5tih3")
+shader_parameter/albedo_map = ExtResource("2_dsi6l")
+shader_parameter/normal_map = ExtResource("4_8nyxk")
+shader_parameter/tint = Vector3(1.05123, 0.84499, 0.87009)
+shader_parameter/emissive = Vector3(0, 0, 0)
+shader_parameter/normal_scale = 1.2
+shader_parameter/rough = 0.85

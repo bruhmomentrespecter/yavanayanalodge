@@ -6,9 +6,9 @@ android/
 *.idsig
 *.keystore
 
-# made by Godot from the generated pictures
-estate/world/tex/*.import
-estate/world_pc/tex/*.import
+# left over from the old export
+estate/world/
+estate/world_pc/
 
 # your own models and the scene that places them stay on your computer
 my_things/

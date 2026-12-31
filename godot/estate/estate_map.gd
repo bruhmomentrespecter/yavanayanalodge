@@ -1,100 +1,86 @@
-@tool
 class_name EstateMap
 extends RefCounted
-## Knows the plan: where one can stand and how high, what is under a roof, what blocks the view, and which room is where.
+## Answers questions about the house: how high the floor is, what is under a roof, whether a wall is between two places, which room this is.
 
-const BLOCKED := -32768
+const Room := preload("res://house/room.gd")
 const SHOW_ROOM := Rect2(0.2, 0.0, 7.1, 8.5)      # x, z
-const BACK_ROOM := Rect2(0.2, 8.5, 7.1, 3.35)    # behind its mirror, over the stairs down
-const LOWEST := -13.2                              # the lower level's three galleries stand 3.2 m apart
+const BACK_ROOM := Rect2(0.2, 8.5, 7.1, 3.35)     # behind its mirror, over the stairs down
+const LOWEST := -13.2                               # the lower level's three galleries stand 3.2 m apart
 const GALLERY := 3.2
-const ROOM_FOR_ONE := 0.27
-const STOREY := 1.9                               # a thing stops nobody on a floor further above or below it
+const HALL := Vector2(3.6, -9.2)                    # the middle of the lower level
+const CORNER := Vector2(-30.0, -44.0)               # of the light map
+const CELL := 0.25
 
-var rooms: Array = []
-var _walk: Dictionary
-var _layers: Array[PackedByteArray] = []
-var _bake: Dictionary
-var _light: PackedByteArray
-var _solid: PackedByteArray
-var _hall := Vector2.ZERO
+var rooms: Array[Room] = []
 
-
-func _init(data: Dictionary, world: PackedByteArray) -> void:
-	rooms = data.rooms
-	_walk = data.walk
-	for part: Array in _walk.layers:
-		_layers.append(world.slice(int(part[0]), int(part[0]) + int(part[1])))
-	_bake = data.bake
-	_light = world.slice(int(_bake.rgba[0]), int(_bake.rgba[0]) + int(_bake.rgba[1]))
-	_solid = world.slice(int(_bake.solid[0]), int(_bake.solid[0]) + int(_bake.solid[1]))
-	_hall = Vector2(data.hall[0], data.hall[1])
+var _light: Image      # red: share of daylight, blue: under a roof
+var _walls: Image
+var _space: PhysicsDirectSpaceState3D
+var _person := CapsuleShape3D.new()
 
 
-## Height of the floor nearest to y, or NAN where one cannot stand.
+func _init(light: Image, walls: Image, space: PhysicsDirectSpaceState3D, places: Array[Room]) -> void:
+	_light = light
+	_walls = walls
+	_space = space
+	rooms = places
+	_person.radius = 0.22
+	_person.height = 1.2
+
+
+## Height of whatever one would stand on, the closest to y, or NAN. It looks from a little above y down to a little below.
 func floor_at(x: float, z: float, y: float, most := 1.05) -> float:
-	var i := roundi((x - float(_walk.x)) / float(_walk.cell))
-	var j := roundi((z - float(_walk.z)) / float(_walk.cell))
-	if i < 0 or j < 0 or i >= int(_walk.w) or j >= int(_walk.h):
-		return NAN
-	var at := (j * int(_walk.w) + i) * 2
 	var best := NAN
-	for layer in _layers:
-		var h := layer.decode_s16(at)
-		if h != BLOCKED and absf(h / 1000.0 - y) < most:
-			best = h / 1000.0
-			most = absf(best - y)
+	var ray := PhysicsRayQueryParameters3D.create(Vector3(x, y + most, z), Vector3(x, y - most, z))
+	for i in 8:
+		var hit := _space.intersect_ray(ray)
+		if hit.is_empty():
+			break
+		if not hit.collider is StaticBody3D:      # somebody, or a thing that can be carried
+			ray.exclude = ray.exclude + [hit.rid]
+			continue
+		var point: Vector3 = hit.position
+		var up: Vector3 = hit.normal
+		if absf(up.y) > 0.5 and (is_nan(best) or absf(point.y - y) < absf(best - y)):
+			best = point.y
+		ray.from.y = point.y - 0.02
+		if ray.from.y <= ray.to.y:
+			break
 	return best
 
 
-## Nobody can walk where a thing stands, nor closer to it than half a person's width. Corners in groups of four, x and z.
-func take_ground(corners: PackedVector2Array, y: float, reach := STOREY) -> void:
-	var cell := float(_walk.cell)
-	var wide := int(_walk.w)
-	for k in range(0, corners.size() - 3, 4):
-		var quad := corners.slice(k, k + 4)
-		var low := quad[0]
-		var high := quad[0]
-		for corner in quad:
-			low = low.min(corner)
-			high = high.max(corner)
-		var from_i := maxi(0, floori((low.x - ROOM_FOR_ONE - float(_walk.x)) / cell))
-		var to_i := mini(wide - 1, ceili((high.x + ROOM_FOR_ONE - float(_walk.x)) / cell))
-		var from_j := maxi(0, floori((low.y - ROOM_FOR_ONE - float(_walk.z)) / cell))
-		var to_j := mini(int(_walk.h) - 1, ceili((high.y + ROOM_FOR_ONE - float(_walk.z)) / cell))
-		for n in _layers.size():
-			var layer := _layers[n]
-			for j in range(from_j, to_j + 1):
-				for i in range(from_i, to_i + 1):
-					var at := (j * wide + i) * 2
-					var h := layer.decode_s16(at)
-					if h != BLOCKED and absf(h / 1000.0 - y) < reach and _is_near(Vector2(float(_walk.x) + i * cell, float(_walk.z) + j * cell), quad):
-						layer.encode_s16(at, BLOCKED)
-			_layers[n] = layer
-
-
-func light_image() -> Image:
-	return Image.create_from_data(int(_bake.w), int(_bake.h), false, Image.FORMAT_RGBA8, _light.slice(0, int(_bake.w) * int(_bake.h) * 4))
+## The same, but only where a person has room to stand.
+func standing_at(x: float, z: float, y: float, most := 1.05) -> float:
+	var ground := floor_at(x, z, y, most)
+	if is_nan(ground):
+		return NAN
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = _person
+	query.transform.origin = Vector3(x, ground + 0.3 + _person.height / 2.0, z)
+	for hit in _space.intersect_shape(query, 8):
+		if hit.collider is StaticBody3D:      # not the player, nor a thing that can be carried
+			return NAN
+	return ground
 
 
 func under_roof(x: float, z: float) -> bool:
-	var k := _cell(x, z)
-	return k >= 0 and _light[k * 4 + 2] > 0
+	var p := _pixel(x, z)
+	return p.x >= 0 and _light.get_pixelv(p).b > 0.0
 
 
 ## Share of the daylight that reaches a place, from 0 to 1.
 func daylight(x: float, z: float) -> float:
-	var k := _cell(x, z)
-	return _light[k * 4] / 255.0 if k >= 0 else 1.0
+	var p := _pixel(x, z)
+	return _light.get_pixelv(p).r if p.x >= 0 else 1.0
 
 
 ## Whether no wall stands between two places.
 func in_view(from: Vector2, to: Vector2) -> bool:
 	var steps := ceili(from.distance_to(to) / 0.2)
 	for i in range(1, steps):
-		var p := from.lerp(to, float(i) / steps)
-		var k := _cell(p.x, p.y)
-		if k >= 0 and _solid[k] != 0:
+		var at := from.lerp(to, float(i) / steps)
+		var p := _pixel(at.x, at.y)
+		if p.x >= 0 and _walls.get_pixelv(p).r > 0.0:
 			return false
 	return true
 
@@ -117,7 +103,7 @@ func floor_between(one: Vector3, other: Vector3) -> bool:
 
 ## On the lower level: x is the sector (0 to 11), y the distance outwards from the middle.
 func sector(at: Vector3) -> Vector2:
-	var d := Vector2(at.x, at.z) - _hall
+	var d := Vector2(at.x, at.z) - HALL
 	var k := posmod(roundi((d.angle() - PI / 2.0) / (PI / 6.0)), 12)
 	return Vector2(k, d.dot(Vector2.from_angle(PI / 2.0 + k * PI / 6.0)))
 
@@ -128,44 +114,33 @@ func lower_cell(at: Vector3) -> int:
 	return -1 if s.y < 6.9 else int(s.x) + 12 * _gallery(at.y)
 
 
-func room(id: String) -> Dictionary:
-	for r: Dictionary in rooms:
-		if r.id == id:
+func room(title: String) -> Room:
+	for r in rooms:
+		if r.title() == title:
 			return r
-	return {}
+	return null
 
 
-func room_at(at: Vector3) -> Dictionary:
+func room_at(at: Vector3) -> Room:
 	if in_show_room(at):
-		return room("show-room")
+		return room("Private show room")
 	if in_lower(at):
 		var s := sector(at)
 		if s.y > 6.9 and int(s.x) == 0 and at.y > -7.0:
-			return room("lower-stairs")
+			return room("Stairs to the lower level")
 		if s.y > 6.9 and int(s.x) != 3:
-			return room("lower-room")
-		return room("round-stage") if _gallery(at.y) == 0 and s.y < 5.0 else room("lower-galleries")
-	for r: Dictionary in rooms:
-		for q: Array in r.rects:
-			if at.x >= q[0] and at.x <= q[1] and at.z >= float(q[2]) - (0.9 if int(r.n) == 1 else 0.0) and at.z <= q[3]:
-				return r
-	return room("garden")
-
-
-func _is_near(p: Vector2, quad: PackedVector2Array) -> bool:
-	if Geometry2D.is_point_in_polygon(p, quad):
-		return true
-	for i in 4:
-		if Geometry2D.get_closest_point_to_segment(p, quad[i], quad[(i + 1) % 4]).distance_to(p) < ROOM_FOR_ONE:
-			return true
-	return false
+			return room("Lower bedroom")
+		return room("Round stage") if _gallery(at.y) == 0 and s.y < 5.0 else room("Lower galleries")
+	for r in rooms:
+		if r.covers(at):
+			return r
+	return room("Garden glen")
 
 
 func _gallery(y: float) -> int:
 	return clampi(roundi((y - LOWEST) / GALLERY), 0, 2)
 
 
-func _cell(x: float, z: float) -> int:
-	var i := floori((x - float(_bake.x)) / float(_bake.cell))
-	var j := floori((z - float(_bake.z)) / float(_bake.cell))
-	return -1 if i < 0 or j < 0 or i >= int(_bake.w) or j >= int(_bake.h) else j * int(_bake.w) + i
+func _pixel(x: float, z: float) -> Vector2i:
+	var p := Vector2i(((Vector2(x, z) - CORNER) / CELL).floor())
+	return p if Rect2i(Vector2i.ZERO, _light.get_size()).has_point(p) else Vector2i(-1, -1)

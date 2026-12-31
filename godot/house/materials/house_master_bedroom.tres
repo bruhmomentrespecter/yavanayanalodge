@@ -1,0 +1,17 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://house/shaders/solid.gdshader" id="1_bmb2p"]
+[ext_resource type="Texture2D" path="res://house/textures/house_master_bedroom.jpg" id="2_3hx25"]
+[ext_resource type="Texture2D" path="res://house/light_map.res" id="3_im4sf"]
+[ext_resource type="Texture2D" path="res://house/textures/house_master_bedroom_normal.jpg" id="4_j3kbb"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_bmb2p")
+shader_parameter/bake = ExtResource("3_im4sf")
+shader_parameter/albedo_map = ExtResource("2_3hx25")
+shader_parameter/normal_map = ExtResource("4_j3kbb")
+shader_parameter/tint = Vector3(1.45019, 1.50199, 1.15967)
+shader_parameter/emissive = Vector3(0, 0, 0)
+shader_parameter/normal_scale = 1.0
+shader_parameter/rough = 0.9

@@ -1,0 +1,13 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://house/shaders/solid.gdshader" id="1_0d4kl"]
+[ext_resource type="Texture2D" path="res://house/light_map.res" id="2_sruhy"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_0d4kl")
+shader_parameter/bake = ExtResource("2_sruhy")
+shader_parameter/tint = Vector3(1, 1, 1)
+shader_parameter/emissive = Vector3(0, 0, 0)
+shader_parameter/metal = 0.25
+shader_parameter/rough = 0.12

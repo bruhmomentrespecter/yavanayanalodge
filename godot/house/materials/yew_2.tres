@@ -1,0 +1,17 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://house/shaders/cutout.gdshader" id="1_l7sa3"]
+[ext_resource type="Texture2D" path="res://house/textures/yew_2.png" id="2_8th88"]
+[ext_resource type="Texture2D" path="res://house/light_map.res" id="3_d2sj0"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_l7sa3")
+shader_parameter/bake = ExtResource("3_d2sj0")
+shader_parameter/albedo_map = ExtResource("2_8th88")
+shader_parameter/tint = Vector3(6.244614, 6.244614, 6.244614)
+shader_parameter/emissive = Vector3(0, 0, 0)
+shader_parameter/sway = 1.0
+shader_parameter/leaf = 1.0
+shader_parameter/rough = 0.8
+shader_parameter/cut = 0.4

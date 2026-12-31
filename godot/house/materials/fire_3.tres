@@ -1,0 +1,8 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://house/shaders/fire.gdshader" id="1_cmjai"]
+
+[resource]
+render_priority = 2
+shader = ExtResource("1_cmjai")
+shader_parameter/o = -4.5

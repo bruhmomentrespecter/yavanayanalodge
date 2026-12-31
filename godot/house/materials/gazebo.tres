@@ -1,0 +1,17 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://house/shaders/double.gdshader" id="1_xraqg"]
+[ext_resource type="Texture2D" path="res://house/textures/gazebo.jpg" id="2_phhau"]
+[ext_resource type="Texture2D" path="res://house/light_map.res" id="3_ajcsj"]
+[ext_resource type="Texture2D" path="res://house/textures/gazebo_normal.jpg" id="4_jsxpu"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_xraqg")
+shader_parameter/bake = ExtResource("3_ajcsj")
+shader_parameter/albedo_map = ExtResource("2_phhau")
+shader_parameter/normal_map = ExtResource("4_jsxpu")
+shader_parameter/tint = Vector3(0.48439455, 0.65385413, 0.97778934)
+shader_parameter/emissive = Vector3(0, 0, 0)
+shader_parameter/normal_scale = 1.3
+shader_parameter/rough = 0.5

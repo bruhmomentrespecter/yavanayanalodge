@@ -1,0 +1,18 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://house/shaders/solid.gdshader" id="1_nvjge"]
+[ext_resource type="Texture2D" path="res://house/textures/rugteal.jpg" id="2_j550d"]
+[ext_resource type="Texture2D" path="res://house/light_map.res" id="3_yq6bf"]
+[ext_resource type="Texture2D" path="res://house/textures/rugteal_normal.jpg" id="4_skdvv"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_nvjge")
+shader_parameter/bake = ExtResource("3_yq6bf")
+shader_parameter/albedo_map = ExtResource("2_j550d")
+shader_parameter/normal_map = ExtResource("4_skdvv")
+shader_parameter/tint = Vector3(1.15, 1.15, 1.15)
+shader_parameter/emissive = Vector3(0, 0, 0)
+shader_parameter/normal_scale = 1.0
+shader_parameter/gloss = 1.0
+shader_parameter/rough = 1.0

@@ -21,7 +21,7 @@ const GRAVITY := 11.0
 const WIDTH := 0.2           # half of it
 const LOST := -20.0         # below the lowest floor
 
-var camera := Camera3D.new()
+@onready var camera: Camera3D = $Camera
 var stick := TouchStick.new()
 ## Where the feet are.
 var at: Vector3:
@@ -34,12 +34,12 @@ var pitch := 0.0
 var low := false
 var closer := false
 var busy := false          # someone is being spoken to: the feet stay put
-var taken: Array = []      # seats with somebody on them
+var taken: Array[Node3D] = []      # seats with somebody on them
 ## Says whether something of the menu lies under a finger.
 var covered := func(_where: Vector2) -> bool: return false
 
 var _map: EstateMap
-var _seats: Array = []
+var _seats: Array[Node3D] = []
 var _move := Vector2.ZERO
 var _eye := EYE
 var _zoom := 1.0
@@ -47,55 +47,47 @@ var _bob := 0.0
 var _lag := 0.0            # the eye goes up and down stairs more gently than the feet
 var _jump := false
 var _safe := Vector3.ZERO  # where the feet last stood firmly
-var _body := CapsuleShape3D.new()
-var _holder := CollisionShape3D.new()
+@onready var _holder: CollisionShape3D = $Body
+@onready var _body: CapsuleShape3D = _holder.shape
 var _look := -1            # the finger that looks
 var _tap := Vector2.ZERO   # where it went down, and when
 var _tap_time := 0
-var _seat: Dictionary = {}
+var _seat: Node3D
 var _stood := Vector3.ZERO
 var _turn := 0.0           # time left for turning towards the view from a seat
-var _near: Dictionary = {}
+var _near: Node3D
 var _wait := 0
 
 
-func setup(map: EstateMap, seats: Array) -> void:
+## Starts where the Player node stands in the scene, looking the way it is turned.
+func setup(map: EstateMap, seats: Array[Node3D]) -> void:
 	_map = map
 	_seats = seats
-	camera.near = 0.08
-	camera.far = 900.0
-	camera.set_cull_mask_value(2, true)
-	add_child(camera)
-	_holder.shape = _body
-	add_child(_holder)
-	_fit_body(EYE)
-	floor_max_angle = deg_to_rad(58.0)
-	floor_snap_length = 0.35
-	wall_min_slide_angle = 0.0
-	floor_constant_speed = true
-	floor_block_on_wall = false
+	var way := rotation
+	rotation = Vector3.ZERO
+	place(position, way.y, way.x)
 
 
-func place(room: Dictionary) -> void:
-	_seat = {}
+func place(where: Vector3, turn: float, tilt := 0.0) -> void:
+	_seat = null
 	_eye = EYE
 	low = false
 	closer = false
 	_move = Vector2.ZERO
-	at = _nearest_floor(Vector3(room.at[0], room.at[1], room.at[2])) + Vector3.UP * 0.02
+	at = _nearest_floor(where) + Vector3.UP * 0.02
 	velocity = Vector3.ZERO
 	_safe = at
 	_lag = 0.0
-	yaw = room.at[3]
-	pitch = room.at[4]
+	yaw = turn
+	pitch = tilt
 	stance_changed.emit()
 	_put_camera()
 
 
 func toggle_seat() -> void:
-	if not _seat.is_empty():
+	if _seat != null:
 		_stand()
-	elif not _near.is_empty():
+	elif _near != null:
 		low = false
 		_seat = _near
 		_stood = at
@@ -106,7 +98,7 @@ func toggle_seat() -> void:
 
 ## Someone else has the seat now.
 func leave_taken_seat() -> void:
-	if taken.has(_seat):
+	if _seat != null and taken.has(_seat):
 		_stand()
 
 
@@ -118,7 +110,7 @@ func toggle_low() -> void:
 
 
 func jump() -> void:
-	if _seat.is_empty() and not busy:
+	if _seat == null and not busy:
 		_jump = true
 
 
@@ -149,9 +141,9 @@ func _process(delta: float) -> void:
 		wish.x += _key(KEY_D) - _key(KEY_A)
 		wish.y += maxf(_key(KEY_S), _key(KEY_DOWN)) - maxf(_key(KEY_W), _key(KEY_UP))
 		yaw += (maxf(_key(KEY_LEFT), _key(KEY_Q)) - maxf(_key(KEY_RIGHT), _key(KEY_E))) * 1.9 * delta
-	if not _seat.is_empty() and wish.length() > 0.35:
+	if _seat != null and wish.length() > 0.35:
 		_stand()
-	if _seat.is_empty():
+	if _seat == null:
 		_walk(wish.limit_length(1.0), delta)
 	else:
 		_sit(delta)
@@ -255,38 +247,38 @@ func _fit_body(eye: float) -> void:
 
 func _sit(delta: float) -> void:
 	var g := 1.0 - exp(-5.0 * delta)
-	var to := EstateScene.v3(_seat.at)
+	var to := _seat.global_position
 	at = at.lerp(to, g)
 	velocity = Vector3.ZERO
 	_lag = 0.0
 	_eye = lerpf(_eye, EYE_SITTING, g)
 	if _turn > 0.0:
 		_turn -= delta
-		var view := EstateScene.v3(_seat.to) - to
+		var view := -_seat.global_basis.z.normalized()
 		yaw = lerp_angle(yaw, atan2(-view.x, -view.z), g)
-		pitch = lerpf(pitch, atan2(view.y - EYE_SITTING, Vector2(view.x, view.z).length()), g)
+		pitch = lerpf(pitch, asin(view.y), g)
 
 
 func _stand() -> void:
-	if not _seat.is_empty():
+	if _seat != null:
 		at = _stood
-		_seat = {}
+		_seat = null
 
 
 func _look_for_seat() -> void:
-	var best: Dictionary = {}
+	var best: Node3D = null
 	var least := 1.75
 	var lower := _map.in_lower(at)
-	for seat: Dictionary in _seats:
-		if absf(float(seat.at[0]) - at.x) > least or absf(float(seat.at[2]) - at.z) > least or absf(float(seat.at[1]) - at.y) > 1.0 or bool(seat.den) != lower or taken.has(seat):
+	for seat in _seats:
+		var spot := seat.global_position
+		if absf(spot.x - at.x) > least or absf(spot.z - at.z) > least or absf(spot.y - at.y) > 1.0 or _map.in_lower(spot) != lower or taken.has(seat):
 			continue
-		var spot := EstateScene.v3(seat.at)
 		var d := Vector2(spot.x - at.x, spot.z - at.z).length()
 		if d < least and (_map.lower_cell(spot) == _map.lower_cell(at) if lower else _map.in_view(Vector2(at.x, at.z), Vector2(spot.x, spot.z))):
 			least = d
 			best = seat
 	_near = best
-	seat_changed.emit(not _near.is_empty(), not _seat.is_empty())
+	seat_changed.emit(_near != null, _seat != null)
 
 
 ## The place itself, or the closest one to it with room for the feet.
@@ -294,7 +286,7 @@ func _nearest_floor(to: Vector3) -> Vector3:
 	for ring in 16:
 		for i in maxi(1, ring * 6):
 			var p := Vector2(to.x, to.z) + Vector2.from_angle(TAU * i / maxi(1, ring * 6)) * ring * 0.1
-			var ground := _map.floor_at(p.x, p.y, to.y)
+			var ground := _map.standing_at(p.x, p.y, to.y)
 			if not is_nan(ground):
 				return Vector3(p.x, ground, p.y)
 	return to

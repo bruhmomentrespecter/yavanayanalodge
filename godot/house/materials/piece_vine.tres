@@ -1,0 +1,17 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://house/shaders/cutout.gdshader" id="1_kewcp"]
+[ext_resource type="Texture2D" path="res://house/textures/piece_vine.png" id="2_44x0k"]
+[ext_resource type="Texture2D" path="res://house/light_map.res" id="3_cufe2"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_kewcp")
+shader_parameter/bake = ExtResource("3_cufe2")
+shader_parameter/albedo_map = ExtResource("2_44x0k")
+shader_parameter/tint = Vector3(1.7, 1.7, 1.7)
+shader_parameter/emissive = Vector3(0, 0, 0)
+shader_parameter/sway = 1.0
+shader_parameter/leaf = 1.0
+shader_parameter/rough = 0.9
+shader_parameter/cut = 0.32

@@ -3,6 +3,7 @@ extends Node3D
 ## The characters: flat pictures that turn to face you and show the side you are looking at.
 ## Who they are, what they say and where they stand is in characters.json; README.md explains it.
 
+const House := preload("res://house/house.gd")
 const FOLDER := "res://folk/"
 const CELL := 0.25
 const GRID := Rect2i(0, 0, 192, 136)
@@ -30,14 +31,14 @@ class Person:
 
 var speaking: Person
 
-var _estate: EstateScene
+var _estate: House
 var _people: Array[Person] = []
 var _ways := AStarGrid2D.new()
 var _spots: Array = []      # for each room, the cells one can stand in
 
 
 ## Returns what went wrong, or nothing.
-func setup(estate: EstateScene) -> String:
+func setup(estate: House) -> String:
 	_estate = estate
 	var json := load(FOLDER + "characters.json") as JSON
 	if json == null or not json.data is Dictionary:
@@ -54,11 +55,11 @@ func setup(estate: EstateScene) -> String:
 
 
 ## Seats that a lying character takes up.
-func seats_taken() -> Array:
-	var taken: Array = []
-	for seat: Dictionary in _estate.data.seats:
+func seats_taken(seats: Array[Node3D]) -> Array[Node3D]:
+	var taken: Array[Node3D] = []
+	for seat in seats:
 		for p in _people:
-			if p.lies() and not seat.den and Vector2(p.at.x - float(seat.at[0]), p.at.z - float(seat.at[2])).length() < 0.9:
+			if p.lies() and p.at.distance_to(seat.global_position) < 1.2 and Vector2(p.at.x - seat.global_position.x, p.at.z - seat.global_position.z).length() < 0.9:
 				taken.append(seat)
 				break
 	return taken
@@ -134,14 +135,13 @@ func _add(info: Dictionary, kind: Dictionary) -> String:
 	quad.size = Vector2(tall * (texture.get_width() / float(kind.get("directions", 1))) / (texture.get_height() / float(kind.get("rows", 1))), tall)
 	if not p.lies():
 		quad.center_offset = Vector3(0.0, tall / 2.0, 0.0)
-	p.material = _estate.shader("sprite")
-	_estate.give_light(p.material)
+	p.material = (load("res://house/materials/sprite.tres") as ShaderMaterial).duplicate() as ShaderMaterial
 	p.material.set_shader_parameter("sheet", texture)
 	p.material.set_shader_parameter("lying", 1.0 if p.lies() else 0.0)
 	p.picture = _node(quad, p.material)
 	var flat := PlaneMesh.new()
 	flat.size = Vector2(0.9, 1.9) if p.lies() else Vector2(0.75, 0.75)
-	p.shade = _node(flat, _estate.shader("foot_shadow"))
+	p.shade = _node(flat, load("res://house/materials/foot_shadow.tres") as ShaderMaterial)
 	_people.append(p)
 	return ""
 
@@ -213,10 +213,10 @@ func _show(p: Person, eye: Vector3) -> void:
 func _map_floor() -> void:
 	var rects: Array = [[-1, [4.6, 7.6, -2.9, 0.0]]]
 	for i in _estate.map.rooms.size():
-		var r: Dictionary = _estate.map.rooms[i]
-		if int(r.n) > 0 and not r.raw:
-			for q: Array in r.rects:
-				rects.append([i, q])
+		var r := _estate.map.rooms[i]
+		if r.number > 0 and not r.private:
+			for q in r.areas:
+				rects.append([i, [q.position.x, q.end.x, q.position.y, q.end.y]])
 	var heights := {}
 	var by_room := {}
 	for j in GRID.size.y:
@@ -233,7 +233,7 @@ func _map_floor() -> void:
 					room = pair[0]
 			if not inside or (at.x > 0.2 and at.x < 7.3 and at.y > 0.0 and at.y < 11.9):
 				continue
-			var y := _estate.map.floor_at(at.x, at.y, -0.2, 1.3)
+			var y := _estate.map.standing_at(at.x, at.y, -0.2, 1.3)
 			if is_nan(y) or (y < -0.05 and at.y < -5.0 and at.x > -9.6 and at.x < 4.8) or _in_the_way(at):
 				continue
 			heights[Vector2i(i, j)] = y

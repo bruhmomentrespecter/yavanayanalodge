@@ -1,0 +1,7 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://house/shaders/steam.gdshader" id="1_87gkp"]
+
+[resource]
+render_priority = 3
+shader = ExtResource("1_87gkp")

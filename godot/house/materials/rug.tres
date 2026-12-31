@@ -1,0 +1,17 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://house/shaders/solid.gdshader" id="1_cfjmk"]
+[ext_resource type="Texture2D" path="res://house/textures/rug.jpg" id="2_gvp35"]
+[ext_resource type="Texture2D" path="res://house/light_map.res" id="3_h7t4y"]
+[ext_resource type="Texture2D" path="res://house/textures/rug_normal.jpg" id="4_ql2jf"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_cfjmk")
+shader_parameter/bake = ExtResource("3_h7t4y")
+shader_parameter/albedo_map = ExtResource("2_gvp35")
+shader_parameter/normal_map = ExtResource("4_ql2jf")
+shader_parameter/tint = Vector3(3.78537, 3.78537, 3.78537)
+shader_parameter/emissive = Vector3(0, 0, 0)
+shader_parameter/normal_scale = 0.7
+shader_parameter/rough = 0.95

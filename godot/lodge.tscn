@@ -1,0 +1,31 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://lodge.gd" id="1_op8y1"]
+[ext_resource type="PackedScene" path="res://house/player.tscn" id="2_x6h4b"]
+[ext_resource type="PackedScene" path="res://house/house.tscn" id="3_g2kc2"]
+[ext_resource type="PackedScene" path="res://house/weather.tscn" id="4_d587k"]
+[ext_resource type="Script" path="res://estate/near_lamps.gd" id="5_fusk7"]
+[ext_resource type="Script" path="res://my_animations.gd" id="6_3t3yt"]
+[ext_resource type="Script" path="res://hud/hud.gd" id="7_y4owh"]
+
+[node name="Lodge" type="Node3D" unique_id=143185920]
+script = ExtResource("1_op8y1")
+
+[node name="My models" type="Node3D" parent="." unique_id=2145957773]
+
+[node name="Player" parent="." unique_id=1080395805 instance=ExtResource("2_x6h4b")]
+transform = Transform3D(-0.02197272, 0, 0.99975854, 0, 1, 0, -0.99975854, 0, -0.02197272, 12.75, -0.16, 10.4)
+
+[node name="House" parent="." unique_id=1317089661 instance=ExtResource("3_g2kc2")]
+metadata/_edit_lock_ = true
+
+[node name="Weather" parent="." unique_id=860018304 instance=ExtResource("4_d587k")]
+
+[node name="Lamps" type="Node" parent="." unique_id=1272617262]
+script = ExtResource("5_fusk7")
+
+[node name="Model animations" type="Node" parent="." unique_id=1791346317]
+script = ExtResource("6_3t3yt")
+
+[node name="Hud" type="CanvasLayer" parent="." unique_id=977668786]
+script = ExtResource("7_y4owh")

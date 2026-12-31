@@ -1,0 +1,10 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://house/shaders/curtain.gdshader" id="1_kdvfh"]
+
+[resource]
+render_priority = 1
+shader = ExtResource("1_kdvfh")
+shader_parameter/al = 0.72
+shader_parameter/o = 12.0
+shader_parameter/len = 206.98942919921848

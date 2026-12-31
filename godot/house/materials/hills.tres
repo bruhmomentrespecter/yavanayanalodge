@@ -1,0 +1,9 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://house/shaders/hills.gdshader" id="1_8u2t2"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_8u2t2")
+shader_parameter/k = 0.3
+shader_parameter/b = -27.299999999999997

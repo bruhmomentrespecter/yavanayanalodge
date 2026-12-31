@@ -1,0 +1,18 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://house/shaders/solid.gdshader" id="1_aoxco"]
+[ext_resource type="Texture2D" path="res://house/textures/ottoman.jpg" id="2_g74g3"]
+[ext_resource type="Texture2D" path="res://house/light_map.res" id="3_kte2j"]
+[ext_resource type="Texture2D" path="res://house/textures/ottoman_normal.jpg" id="4_0wrek"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_aoxco")
+shader_parameter/bake = ExtResource("3_kte2j")
+shader_parameter/albedo_map = ExtResource("2_g74g3")
+shader_parameter/normal_map = ExtResource("4_0wrek")
+shader_parameter/tint = Vector3(1.0069375, 1.0069375, 1.0069375)
+shader_parameter/emissive = Vector3(0, 0, 0)
+shader_parameter/normal_scale = 1.0
+shader_parameter/gloss = 1.0
+shader_parameter/rough = 0.51

@@ -1,0 +1,10 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://house/shaders/curtain.gdshader" id="1_nlqbd"]
+
+[resource]
+render_priority = 1
+shader = ExtResource("1_nlqbd")
+shader_parameter/al = 0.8
+shader_parameter/o = 24.0
+shader_parameter/len = 249.785200878906
